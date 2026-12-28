@@ -20,21 +20,22 @@ function nameByText(blocks) {
   }
 }
 
-// A stamp is drawn through a viewport as large as its costume. GPUs cap that size, and a capped one shrinks
-// the picture, so lines that belong far outside the stage show up in it. Draw only the part on the stage.
+// A stamp is drawn through a viewport as large as its costume. One that begins more than about 4096 pixels outside
+// the pen layer is moved by some GPUs (Apple's), whatever limits they state. Draw only the part on the stage then.
 function limitStamps(renderer) {
-  const {each} = renderer, LEFT = 20, SIZE = 24; // web/render.js: STAMP numbers each, bounds from the 20th
-  const limit = Math.min(...renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS));
+  const {each} = renderer, LEFT = 20, SIZE = 24, FAR = 2048; // web/render.js: STAMP numbers each, bounds from the 20th
   renderer.each = function (f, i, n, tex, up) {
     const k = this.penK, edges = [-this.W / 2, this.W / 2, -this.H / 2, this.H / 2];
     let copy = null;
     for (let c = 0; c < n; c++) {
       const j = i + c * SIZE + LEFT;
-      if (Math.max(f[j + 1] - f[j], f[j + 3] - f[j + 2]) * k < limit - 2) continue;
+      if (Math.max(edges[0] - f[j], f[j + 1] - edges[1], edges[2] - f[j + 2], f[j + 3] - edges[3]) * k < FAR) continue;
       copy ||= f.slice(i, i + n * SIZE); // the engine compares its own list with the next frame's
       const at = c * SIZE + LEFT;
-      copy[at] = Math.max(f[j], edges[0]); copy[at + 1] = Math.min(f[j + 1], edges[1]);
-      copy[at + 2] = Math.max(f[j + 2], edges[2]); copy[at + 3] = Math.min(f[j + 3], edges[3]);
+      for (let side = 0; side < 4; side++) {
+        const least = edges[side & 2], most = edges[side | 1];
+        copy[at + side] = Math.min(most, Math.max(least, f[j + side]));
+      }
     }
     return copy ? each.call(this, copy, 0, n, tex, up) : each.call(this, f, i, n, tex, up);
   };

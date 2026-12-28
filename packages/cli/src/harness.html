@@ -720,16 +720,17 @@
         };
       }
 
-      // A stamp is drawn through a viewport as large as its costume. GPUs cap that size, and a capped one shrinks
-      // the picture, so lines that belong far outside the stage show up in it. Draw only the part on the stage.
+      // A stamp is drawn through a viewport as large as its costume. One that begins more than about 4096 pixels outside
+      // the pen layer is moved by some GPUs (Apple's), whatever limits they state. Draw only the part on the stage then.
       const penStamp = renderer.penStamp;
-      const viewportLimit = Math.min(...renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS));
+      const FAR = 2048;
       renderer.penStamp = function (penSkin, id) {
         const drawable = this._allDrawables[id];
         const whole = this.offscreenTouching;
         if (whole && drawable?.skin?.isMetricsReady()) {
-          const { width, height } = drawable.getFastBounds();
-          this.offscreenTouching = Math.max(width, height) * this._allSkins[penSkin].renderQuality < viewportLimit - 2;
+          const { left, right, bottom, top } = drawable.getFastBounds();
+          this.offscreenTouching = Math.max(this._xLeft - left, right - this._xRight, this._yBottom - bottom, top - this._yTop)
+            * this._allSkins[penSkin].renderQuality < FAR;
         }
         try { return penStamp.call(this, penSkin, id); } finally { this.offscreenTouching = whole; }
       };
