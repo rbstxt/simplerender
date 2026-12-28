@@ -88,7 +88,7 @@ test("a project file from a link brings its costumes from Scratch, and a token o
   assert.deepEqual(asked, ["https://example.com/a.json", "https://assets.scratch.mit.edu/internalapi/asset/a.svg/get/"]);
   await downloadProject({ pid: "123", token: "a&b" }, how);
   assert.ok(asked.includes("https://projects.scratch.mit.edu/123?token=a%26b"));
-  await assert.rejects(downloadProject({ pid: "123" }, how), /見つかりません/);
+  await assert.rejects(downloadProject({ pid: "123" }, how), { say: { key: "error.notFound", values: undefined } });
 });
 
 test("the relay lists projects of users and studios for this site only, and keeps them briefly", async (t) => {

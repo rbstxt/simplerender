@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
 import { keyText } from "./Key.jsx";
+import { t, withKey } from "./i18n.js";
+import { APP_KEYS, PLAYER_KEYS } from "./shortcuts.js";
 
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
-const HELP = [
-  ["Space　K", "再生と一時停止"], [",　.", "1コマ戻る、進む"], ["←　→", "5秒戻る、進む"], ["Shift + ←　→", "1秒戻る、進む"],
-  ["J　L", "10秒戻る、進む"], ["0〜9", "全体の0〜90%へ移動"], ["Home　End", "最初、最後へ移動"], ["↑　↓", "音量"],
-  ["M", "消音"], ["<　>", "再生速度"], ["F", "全画面"], ["C", "この画面を画像で保存"], ["?", "この一覧"],
-  ["N", "新しい作品"], ["[　]", "前の作品、次の作品"], ["S", "保存"], ["R", "描き直す"], ["E", "別のエンジンで描き直す"], ["X", "描画を中止"],
-  ["Z", "範囲を自動判定に戻す"], ["Q　P　B", "画質、FPS、ブラー"], ["G", "その他の設定"], [keyText("⌘B"), "サイドバーを開閉"], [keyText("⌘O"), "sb3を開く（新しい作品の画面）"],
-];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clock = (s) => {
   const hundredths = Math.floor(s * 100 + 1e-6);
@@ -145,12 +140,12 @@ export function Player({ src, fps, frames, name }) {
       <video ref={video} src={src} loop playsInline onClick={toggle} onDoubleClick={fullscreen}
         onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); paint(); }} onSeeked={seeked} onTimeUpdate={paint} />
       <div className="controls">
-        {button(playing ? "pause" : "play", playing ? "一時停止（Space）" : "再生（Space）", toggle)}
-        {button("previous", "1コマ戻る（,）", () => step(-1), { className: "quiet square wide" })}
-        {button("next", "1コマ進む（.）", () => step(1), { className: "quiet square wide" })}
+        {button(playing ? "pause" : "play", withKey(playing ? "player.pause" : "player.play", "Space"), toggle)}
+        {button("previous", withKey("player.previous", ","), () => step(-1), { className: "quiet square wide" })}
+        {button("next", withKey("player.next", "."), () => step(1), { className: "quiet square wide" })}
         <span className="time"><span ref={time}>0:00.00</span> / {clock(duration)}</span>
         <span className="seek">
-          <input ref={bar} type="range" min="0" max="1" step="any" defaultValue="0" aria-label="再生位置"
+          <input ref={bar} type="range" min="0" max="1" step="any" defaultValue="0" aria-label={t("player.position")}
             onChange={(e) => seek(e.target.value * duration)}
             onPointerMove={hover}
             onPointerDown={() => { resume.current = !video.current.paused; video.current.pause(); }}
@@ -158,21 +153,21 @@ export function Player({ src, fps, frames, name }) {
             onPointerCancel={() => { resume.current = false; }} />
           <output ref={tip} aria-hidden="true" />
         </span>
-        {button(silent ? "muted" : "volume", silent ? "消音を解除（M）" : "消音（M）", mute)}
-        <input className="wide volume" type="range" min="0" max="1" step="0.01" value={sound.muted ? 0 : sound.volume} aria-label="音量"
+        {button(silent ? "muted" : "volume", withKey(silent ? "player.unmute" : "player.mute", "M"), mute)}
+        <input className="wide volume" type="range" min="0" max="1" step="0.01" value={sound.muted ? 0 : sound.volume} aria-label={t("player.volume")}
           style={{ "--at": sound.muted ? 0 : sound.volume }} onChange={(e) => changeVolume(Number(e.target.value))} />
         <label className="select">
-          <span className="sr-only">再生速度</span>
-          <select value={speed} title="再生速度（< と >）" onChange={(e) => setSpeed(Number(e.target.value))}>
-            {SPEEDS.map((s) => <option key={s} value={s}>{s}倍</option>)}
+          <span className="sr-only">{t("player.speed")}</span>
+          <select value={speed} title={withKey("player.speed", "<　>")} onChange={(e) => setSpeed(Number(e.target.value))}>
+            {SPEEDS.map((s) => <option key={s} value={s}>{t("player.times", { speed: s })}</option>)}
           </select>
         </label>
-        {button("camera", "この画面を画像で保存（C）", capture)}
-        {button("keys", "キー操作の一覧（?）", undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
-        {button(full ? "shrink" : "expand", full ? "全画面を終わる（F）" : "全画面（F）", fullscreen)}
+        {button("camera", withKey("player.capture", "C"), capture)}
+        {button("keys", withKey("player.keys", "?"), undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
+        {button(full ? "shrink" : "expand", withKey(full ? "player.exitFullscreen" : "player.fullscreen", "F"), fullscreen)}
       </div>
-      <dl id="player-keys" className="keys-list" ref={help} popover="auto" aria-label="キー操作">
-        {HELP.map(([key, text]) => <div key={key}><dt>{text}</dt><dd>{key}</dd></div>)}
+      <dl id="player-keys" className="keys-list" ref={help} popover="auto" aria-label={t("player.keys")}>
+        {[...PLAYER_KEYS, ...APP_KEYS].map(([key, name]) => <div key={key}><dt>{t(name)}</dt><dd>{keyText(key)}</dd></div>)}
       </dl>
     </div>
   );

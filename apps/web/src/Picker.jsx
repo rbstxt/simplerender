@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
 import { Settings } from "./Settings.jsx";
+import { language, list, say, t, withKey } from "./i18n.js";
 import { LIST_URL, ORDERS, arrange, readList } from "./lists.js";
 import { saveSettings } from "./runner.js";
 
@@ -29,7 +30,7 @@ function useLists(lists) {
         }
         setState((s) => ({ ...s, loading: false }));
       } catch (error) {
-        if (!signal.aborted) setState((s) => ({ ...s, loading: false, error: error.message }));
+        if (!signal.aborted) setState((s) => ({ ...s, loading: false, error: error.say ?? error.message }));
       }
     })();
     return () => controller.abort();
@@ -46,7 +47,7 @@ export function Picker({ lists, settings, added, onAdd, onClose }) {
   const shown = arrange(projects, query, order);
   const all = shown.length > 0 && shown.every((p) => chosen.has(p.id));
   const some = shown.some((p) => chosen.has(p.id));
-  const orders = Object.entries(ORDERS).filter(([key]) => key !== "views" || projects.some((p) => p.views !== undefined));
+  const orders = Object.keys(ORDERS).filter((key) => key !== "views" || projects.some((p) => p.views !== undefined));
 
   const choose = (ids, on) => setChosen((old) => {
     const next = new Set(old);
@@ -70,19 +71,19 @@ export function Picker({ lists, settings, added, onAdd, onClose }) {
   return (
     <form className="picker" onSubmit={(e) => { e.preventDefault(); if (chosen.size) submit(); }}>
       <header>
-        <h1>{lists.length === 1 ? <a href={LIST_URL[lists[0].kind](lists[0].id)} target="_blank" rel="noreferrer">{titles[0] ?? lists[0].id}</a> : titles.join("、") || "作品"}</h1>
-        <span role="status">{loading ? `${projects.length}作品、読み込み中` : `${projects.length}作品${more ? "以上" : ""}`}</span>
+        <h1>{lists.length === 1 ? <a href={LIST_URL[lists[0].kind](lists[0].id)} target="_blank" rel="noreferrer">{titles[0] ?? lists[0].id}</a> : (titles.length ? list(titles) : t("list.name"))}</h1>
+        <span role="status">{t(loading ? "projects.loading" : more ? "projects.more" : "projects.count", { n: projects.length })}</span>
         <span className="space" />
-        <button type="button" className="quiet square" title="閉じる（Esc）" aria-label="閉じる" onClick={onClose}><Icon name="close" /></button>
+        <button type="button" className="quiet square" title={withKey("picker.close", "Esc")} aria-label={t("picker.close")} onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="tools">
-        <input type="checkbox" aria-label="表示中の作品をすべて選ぶ" title="表示中の作品をすべて選ぶ" checked={all} disabled={!shown.length}
+        <input type="checkbox" aria-label={t("picker.all")} title={t("picker.all")} checked={all} disabled={!shown.length}
           ref={(el) => { if (el) el.indeterminate = some && !all; }} onChange={() => choose(shown.map((p) => p.id), !all)} />
-        <label className="search"><Icon name="search" /><input type="search" autoFocus value={query} placeholder="タイトルや番号で絞り込む" aria-label="絞り込み"
+        <label className="search"><Icon name="search" /><input type="search" autoFocus value={query} placeholder={t("picker.search")} aria-label={t("picker.filter")}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); } }} /></label>
         <span className="space" />
-        <label className="select"><span className="sr-only">並び順</span>
-          <select value={order} title="並び順" onChange={(e) => setOrder(e.target.value)}>{orders.map(([key, [text]]) => <option key={key} value={key}>{text}</option>)}</select></label>
+        <label className="select"><span className="sr-only">{t("picker.order")}</span>
+          <select value={order} title={t("picker.order")} onChange={(e) => setOrder(e.target.value)}>{orders.map((key) => <option key={key} value={key}>{t(`order.${key}`)}</option>)}</select></label>
       </div>
       <div className="choices">
         <ul>
@@ -91,22 +92,22 @@ export function Picker({ lists, settings, added, onAdd, onClose }) {
               <label className="choice" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}>
                 <input type="checkbox" checked={chosen.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked, e.nativeEvent.shiftKey)} />
                 <img src={`https://uploads.scratch.mit.edu/get_image/project/${p.id}_144x108.png`} alt="" loading="lazy" />
-                <span className="title">{p.title || "無題"}{added.has(p.id) ? <small>追加済み</small> : p.author && <small>{p.author}</small>}</span>
-                {p.views !== undefined && <small>{p.views.toLocaleString()}回</small>}
-                {p.shared && <small>{new Date(p.shared).toLocaleDateString("ja-JP")}</small>}
+                <span className="title">{p.title || t("picker.untitled")}{added.has(p.id) ? <small>{t("picker.added")}</small> : p.author && <small>{p.author}</small>}</span>
+                {p.views !== undefined && <small>{t("picker.views", { n: p.views })}</small>}
+                {p.shared && <small>{new Date(p.shared).toLocaleDateString(language())}</small>}
               </label>
             </li>
           ))}
         </ul>
-        {error ? <p role="alert"><span className="bad">{error}</span> <button type="button" className="quiet" onClick={read}>再試行</button></p>
-          : loading ? !projects.length && <p>作品を読み込んでいます</p>
-          : more ? <p><button type="button" className="quiet" onClick={read}>続きを読み込む</button></p>
-          : !shown.length && <p>{projects.length ? "当てはまる作品がありません。" : "共有されている作品がありません。"}</p>}
+        {error ? <p role="alert"><span className="bad">{say(error)}</span> <button type="button" className="quiet" onClick={read}>{t("job.retry")}</button></p>
+          : loading ? !projects.length && <p>{t("picker.loading")}</p>
+          : more ? <p><button type="button" className="quiet" onClick={read}>{t("picker.next")}</button></p>
+          : !shown.length && <p>{t(projects.length ? "picker.noMatch" : "picker.none")}</p>}
       </div>
       <div className="bar">
         <Settings value={settings} onChange={saveSettings} />
         <span className="space" />
-        <button className="primary" disabled={!chosen.size}>{chosen.size ? `${chosen.size}作品を描画` : "作品を選んでください"}</button>
+        <button className="primary" disabled={!chosen.size}>{chosen.size ? t("picker.render", { n: chosen.size }) : t("picker.choose")}</button>
       </div>
     </form>
   );

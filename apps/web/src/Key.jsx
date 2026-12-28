@@ -25,6 +25,7 @@ export function pressKey(e) {
   const target = [...document.querySelectorAll("[data-key]")].find((el) => el.dataset.key === key && !el.matches(":disabled") && el.getClientRects().length);
   if (!target) return;
   e.preventDefault();
+  if (target.tagName === "INPUT") return target.select();
   if (target.tagName !== "SELECT") return target.click();
   target.focus();
   try { target.showPicker(); } catch {} // where it is missing, the arrow keys change the focused menu

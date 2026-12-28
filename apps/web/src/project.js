@@ -1,7 +1,13 @@
 import { autoPatchEngineClock, inspectProjectFeatures, readTwConfig, solidBackdropSvg } from "@simplerender/core/project.js";
 import { unzip, zip } from "./zip.js";
 
-export class UserError extends Error {}
+/** `key`: what to tell the visitor, in locales/*.json. */
+export class UserError extends Error {
+  constructor(key, values) {
+    super(key);
+    this.say = { key, values };
+  }
+}
 
 const assetName = (a) => a.md5ext || `${a.assetId}.${a.dataFormat}`;
 const assetsOf = (project) => new Set(project.targets.flatMap((t) => [...t.costumes, ...t.sounds]).map(assetName));
@@ -29,9 +35,9 @@ function parse(bytes) {
   try {
     project = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new UserError("Scratch 3の形式ではないため、読み込めません。");
+    throw new UserError("error.format");
   }
-  if (!project.targets) throw new UserError("Scratch 3の形式ではないため、読み込めません。");
+  if (!project.targets) throw new UserError("error.format");
   return project;
 }
 
@@ -43,9 +49,9 @@ export const pageOf = (id) => (isShare(id) ? `https://share.turbowarp.org/projec
 async function openShare(id, { signal, onMeta }) {
   const base = `/share/projects/${id}`;
   const [project, info] = await Promise.all(["", "/info"].map((part) => get(base + part, signal)));
-  if (project.status === 404) throw new UserError("作品が見つかりません。Placeholderの公開期限が切れたか、削除された可能性があります。");
+  if (project.status === 404) throw new UserError("error.shareGone");
   const failed = [project, info].find((r) => !r.ok);
-  if (failed) throw new UserError(`Placeholderから作品を取得できませんでした（HTTP ${failed.status}）。時間をおいて再試行してください。`);
+  if (failed) throw new UserError("error.share", { status: failed.status });
   const { title, assets } = await info.json();
   if (title) onMeta({ title });
   return {
@@ -60,8 +66,8 @@ const scratchAsset = (name) => `https://assets.scratch.mit.edu/internalapi/asset
 async function openScratch(id, { signal, onMeta, token }) {
   const meta = await get(`https://trampoline.turbowarp.org/api/projects/${id}`, signal);
   if (!token) {
-    if (meta.status === 404) throw new UserError("作品が見つかりません。共有されているか確認してください。");
-    if (!meta.ok) throw new UserError(`作品の情報を取得できませんでした（HTTP ${meta.status}）。時間をおいて再試行してください。`);
+    if (meta.status === 404) throw new UserError("error.notFound");
+    if (!meta.ok) throw new UserError("error.info", { status: meta.status });
   }
   if (meta.ok) {
     const { title, author, project_token } = await meta.json();
@@ -69,7 +75,7 @@ async function openScratch(id, { signal, onMeta, token }) {
     onMeta({ title, author: author?.username });
   }
   const response = await get(`https://projects.scratch.mit.edu/${id}?${new URLSearchParams({ token })}`, signal);
-  if (!response.ok) throw new UserError(`作品をダウンロードできませんでした（HTTP ${response.status}）。`);
+  if (!response.ok) throw new UserError("error.project", { status: response.status });
   return { buffer: await response.arrayBuffer(), assetUrl: scratchAsset };
 }
 
@@ -80,9 +86,9 @@ async function openUrl(url, { signal }) {
     response = await get(url, signal, 1);
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new UserError("リンク先のファイルを読み込めません。URLが間違っているか、相手のサイトが他のサイトからの読み込み（CORS）を許可していません。");
+    throw new UserError("error.cors");
   }
-  if (!response.ok) throw new UserError(`リンク先のファイルを取得できませんでした（HTTP ${response.status}）。`);
+  if (!response.ok) throw new UserError("error.link", { status: response.status });
   return { buffer: await response.arrayBuffer(), assetUrl: scratchAsset };
 }
 
@@ -101,7 +107,7 @@ export async function downloadProject({ pid, url, token }, { signal, onMeta, onP
   // Scratch sometimes wraps project.json in a zip.
   const zipped = new Uint8Array(buffer, 0, 2).join() === "80,75";
   const files = zipped ? await unzip(buffer) : new Map([["project.json", new Uint8Array(buffer)]]);
-  if (!files.has("project.json")) throw new UserError("Scratchの作品ファイルではないため、読み込めません。");
+  if (!files.has("project.json")) throw new UserError("error.notProject");
   const project = parse(files.get("project.json"));
 
   const wanted = [...assetsOf(project)].filter((name) => !files.has(name));
@@ -125,9 +131,9 @@ export async function openProject(file) {
   try {
     files = await unzip(await file.arrayBuffer());
   } catch {
-    throw new UserError("sb3ファイルとして読み込めません。");
+    throw new UserError("error.notSb3");
   }
-  if (!files.has("project.json")) throw new UserError("sb3ファイルの中にproject.jsonがありません。");
+  if (!files.has("project.json")) throw new UserError("error.noJson");
   const project = parse(files.get("project.json"));
   return { project, files, missing: [...assetsOf(project)].filter((name) => !files.has(name)) };
 }

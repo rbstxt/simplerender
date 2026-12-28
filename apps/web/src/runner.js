@@ -3,6 +3,7 @@ import { pickMainIntro } from "@simplerender/core/intro.js";
 import { hasBars } from "@simplerender/core/bars.js";
 import { outputLayout } from "@simplerender/core/project.js";
 import { soundMode } from "@simplerender/core/sound.js";
+import { t } from "./i18n.js";
 import { UserError, describeProject, downloadProject, isShare, openProject, prepareProject } from "./project.js";
 
 /** In the order to try them: fastest first, most faithful last. */
@@ -10,16 +11,16 @@ export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp:
 export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).indexOf(engine) + 1];
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
-export const CROPS = { auto: "黒帯を自動で切る", crop: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
-export const SOUNDS = { auto: "自動", effects: "曲と効果音", song: "曲だけ", range: "大部分が範囲に入る音", all: "範囲で鳴る音すべて" };
+export const CROPS = ["auto", "crop", "contain", "native"];
+export const SOUNDS = ["auto", "effects", "song", "range", "all"];
 const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
-const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
-  "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
+const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "error.encoder" } };
 
 export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoSave: true };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
-let state = { jobs: [], selected: null, settings: { ...DEFAULTS, ...saved() } };
+/** `page`: the settings page shown instead of a project, if any. */
+let state = { jobs: [], selected: null, page: null, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getState = () => state;
@@ -27,7 +28,9 @@ const set = (patch) => { state = { ...state, ...patch }; for (const fn of listen
 const find = (id) => state.jobs.find((j) => j.id === id);
 const update = (id, patch) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) });
 
-export const select = (id) => set({ selected: id });
+export const select = (id) => set({ selected: id, page: null });
+export const openSettings = (page = "general") => set({ page });
+export const closeSettings = () => set({ page: null });
 export function saveSettings(patch) {
   set({ settings: { ...state.settings, ...patch } });
   localStorage.setItem("settings", JSON.stringify(state.settings));
@@ -50,7 +53,7 @@ function add(entries, { ready = false } = {}) {
     id: crypto.randomUUID(), source, settings: { ...state.settings, ...(RATES[fps] && { fps }) },
     status: ready ? "ready" : "queued", turn: turn++, progress: 0, ...details,
   }));
-  set({ jobs: [...jobs, ...state.jobs], selected: jobs[0].id });
+  set({ jobs: [...jobs, ...state.jobs], selected: jobs[0].id, page: null });
   work();
   describe();
 }
@@ -71,7 +74,7 @@ const nameOf = (url) => { try { return decodeURIComponent(new URL(url).pathname.
 /** `projects`: as from links.js. `ready`: they wait until the visitor starts them. */
 export const addProjects = (projects, options) => add(projects.map(({ fps, title, author, ...source }) => ({
   source, fps, author, titled: Boolean(title),
-  title: title || (source.url ? nameOf(source.url) || "リンク先の作品" : isShare(source.pid) ? "Placeholderの作品" : source.pid),
+  title: title || (source.url ? nameOf(source.url) || t("job.linked") : isShare(source.pid) ? t("job.placeholder") : source.pid),
   thumbnail: !source.pid || isShare(source.pid) ? null : `https://uploads.scratch.mit.edu/get_image/project/${source.pid}_480x360.png`,
 })), options);
 export const addFiles = (files) => add(files.map((file) => ({ source: { file }, title: file.name.replace(/\.sb3$/i, "") })));
@@ -126,7 +129,7 @@ function runFrame(message, onProgress, signal, rest) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.sandbox = "allow-scripts";
-    frame.title = "描画中の映像";
+    frame.title = t("job.frame");
     frame.tabIndex = -1;
     frame.src = "/frame.html";
     const { port1, port2 } = new MessageChannel();
@@ -142,7 +145,7 @@ function runFrame(message, onProgress, signal, rest) {
     };
     const alive = () => {
       clearTimeout(watchdog);
-      if (!waiting) watchdog = setTimeout(() => settle(reject, new Error("45秒間、応答がありませんでした")), SILENT_MS);
+      if (!waiting) watchdog = setTimeout(() => settle(reject, new UserError("error.silent")), SILENT_MS);
     };
     const abort = () => settle(reject, signal.reason);
     const ready = (e) => { if (e.source === frame.contentWindow) frame.contentWindow.postMessage(message, "*", [port2]); };
@@ -166,7 +169,7 @@ async function runJob(id, signal) {
     source = await downloads.get(id).promise;
   } catch (error) {
     if (!signal.aborted) update(id, { failedLoad: true });
-    throw error instanceof UserError ? error : new UserError("ダウンロードできませんでした。通信状況を確認して、再試行してください。");
+    throw error instanceof UserError ? error : new UserError("error.download");
   }
   signal.throwIfAborted();
   const { settings } = find(id);
@@ -186,8 +189,8 @@ async function runJob(id, signal) {
       ...base, config: { ...config, ...layout, penFrom: Infinity }, type: "render", ahead: true, blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors,
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
     }, ({ done, total, fps: speed, seconds, software, lostSounds }) => {
-      if (lostSounds) update(id, { notice: `${missing}音を${lostSounds}個読み込めなかったため、その音は入っていません。` });
-      else if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
+      if (lostSounds) update(id, { notice: [...missing, { key: "notice.lostSounds", values: { n: lostSounds } }] });
+      else if (software) update(id, { notice: { key: "notice.software" } });
       else if (total) update(id, { progress: done / total, speed, before: 0 });
       else if (seconds && seconds < find(id).plan.startSec) update(id, { before: seconds });
     }, frameSignal, rest);
@@ -240,8 +243,8 @@ async function runJob(id, signal) {
     if (state.settings.autoSave) save(id);
   };
 
-  const missing = source.missing.length ? `Scratch側で素材が${source.missing.length}個欠けています。` : "";
-  if (missing) update(id, { notice: missing });
+  const missing = source.missing.length ? [{ key: "notice.missing", values: { n: source.missing.length } }] : [];
+  if (missing.length) update(id, { notice: missing });
   for (let engine = settings.engine, failed = []; ;) {
     try {
       return await attempt(engine);
@@ -250,7 +253,7 @@ async function runJob(id, signal) {
       if (signal.aborted || FINAL[error.code] || !next) throw error;
       console.warn(`${engine} failed, using ${next}:`, error);
       failed.push(ENGINES[engine]);
-      update(id, { notice: `${missing}${failed.join("と")}では描画できなかったため、${ENGINES[next]}に切り替えました。`, noticeDetail: error.message });
+      update(id, { notice: [...missing, { key: "notice.switched", values: { failed: [...failed], engine: ENGINES[next] } }], noticeDetail: error.say ?? error.message });
       engine = next;
     }
   }
@@ -280,8 +283,8 @@ async function work() {
     if (!controller.signal.aborted && find(job.id)) {
       update(job.id, {
         status: "error",
-        error: error instanceof UserError ? error.message : FINAL[error.code] || "描画できませんでした。",
-        errorDetail: error instanceof UserError || FINAL[error.code] ? null : error.message,
+        error: error.load ?? FINAL[error.code] ?? { key: "error.render" },
+        errorDetail: error.load || FINAL[error.code] ? null : error.say ?? error.message,
       });
     }
   }

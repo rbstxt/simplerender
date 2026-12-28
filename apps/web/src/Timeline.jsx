@@ -2,6 +2,7 @@ import { soundKind } from "@simplerender/core/intro.js";
 import { isWanted, soundMode } from "@simplerender/core/sound.js";
 import { useRef } from "react";
 import { Key, keyed } from "./Key.jsx";
+import { fixed, t } from "./i18n.js";
 import { changePlan, resetPlan } from "./runner.js";
 
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
@@ -64,18 +65,18 @@ export function Timeline({ job, disabled }) {
           <button key={`${s.tMs}${s.sprite}${s.sound}`} className="sound" disabled={disabled}
             data-used={used(s)}
             style={{ left: x(s.start), width: x(s.shown - s.start), "--lane": lanes.indexOf(`${s.sprite}\0${s.sound}`) }}
-            title={`${s.sound}（${s.sprite}）を書き出す`} onClick={() => choose(s)}>
+            title={t("timeline.use", { sound: s.sound, sprite: s.sprite })} onClick={() => choose(s)}>
             <span>{s.sound}</span>
           </button>
         ))}
         <div className="range" style={{ left: x(from), width: x(plan.durationSec) }} />
-        {handle("start", from, "開始位置")}
-        {handle("end", to, "終了位置")}
+        {handle("start", from, t("timeline.start"))}
+        {handle("end", to, t("timeline.end"))}
       </div>
       <p>
-        <span>{clock(from)}から{clock(to)}まで（{plan.durationSec.toFixed(1)}秒）</span>
-        <span>{songs.length ? `入る音は${songs.join("、")}` : "音なし"}</span>
-        {job.planEdited && !disabled && <span><button className="link" {...keyed("Z")} onClick={() => resetPlan(job.id)}>自動判定に戻す</button> <Key>Z</Key></span>}
+        <span>{t("timeline.range", { from: clock(from), to: clock(to), seconds: fixed(plan.durationSec, 1) })}</span>
+        <span>{songs.length ? t("timeline.sounds", { sounds: songs }) : t("timeline.silent")}</span>
+        {job.planEdited && !disabled && <span><button className="link" {...keyed("Z")} onClick={() => resetPlan(job.id)}>{t("timeline.reset")}</button> <Key>Z</Key></span>}
       </p>
     </div>
   );
