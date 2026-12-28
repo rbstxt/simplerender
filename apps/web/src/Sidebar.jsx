@@ -36,7 +36,6 @@ function Row({ job, active, hotkey, text }) {
       <button className="row" aria-current={active} {...(hotkey && keyed(hotkey))} onClick={() => run.select(job.id)}>
         {job.thumbnail ? <img src={job.thumbnail} alt="" /> : <span className="thumb" />}
         <span className="name">{job.title}<small className={job.status === "error" ? "bad" : ""}>{text}</small></span>
-        {hotkey && <Key>{hotkey}</Key>}
       </button>
       <button className="quiet square remove" aria-label={`${job.title}を一覧から消す`} title="一覧から消す" onClick={() => run.remove(job.id)}><Icon name="close" /></button>
       {run.isBusy(job) && job.status !== "queued" && <i style={{ scale: `${job.status === "rendering" ? job.progress : 0} 1` }} />}

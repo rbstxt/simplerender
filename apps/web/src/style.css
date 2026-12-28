@@ -37,7 +37,7 @@ html:not([data-tabbing]) :focus-visible { outline: 0; }
 kbd { font: inherit; font-size: 12px; opacity: .55; }
 .row kbd { margin-left: auto; padding: 0 2px; }
 /* Letters go into the box while typing. On a touch screen there are no keys. */
-body:has(:is(input[type="text"], input[type="number"], input[type="search"], textarea):focus) :is(main, li) kbd:not([data-always]) { visibility: hidden; }
+body:has(:is(input[type="text"], input[type="number"], input[type="search"], textarea):focus) main kbd:not([data-always]) { visibility: hidden; }
 @media (hover: none), (max-width: 760px) { kbd { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -67,7 +67,6 @@ nav li { position: relative; border-radius: 6px; overflow: hidden; }
 .remove { position: absolute; right: 6px; top: calc(50% - 14px); opacity: 0; }
 li:hover .remove, .remove:focus-visible { opacity: 1; }
 li:hover > .row, li:has(.remove:focus-visible) > .row { padding-right: 40px; }
-li:hover kbd, li:has(.remove:focus-visible) kbd { display: none; }
 @media (hover: none) { .remove { opacity: 1; } nav li > .row { padding-right: 40px; } }
 nav li i { position: absolute; inset: auto 0 0; height: 2px; background: var(--text); transform-origin: left; }
 nav footer { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
