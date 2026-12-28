@@ -1,6 +1,6 @@
 /** The projects, down the side or as tabs across the top. */
 import { useEffect, useRef, useState } from "react";
-import { picture } from "./Details.jsx";
+import { picture } from "./project.js";
 import { Icon } from "./Icon.jsx";
 import { Key, hint, keyed } from "./Key.jsx";
 import { t } from "./i18n.js";
@@ -44,15 +44,8 @@ const neighbors = (order, selected) => {
   return { [order[at - 1]]: "previous", [order[at + 1]]: "next" };
 };
 
-function Links({ page }) {
-  return (
-    <>
-      <button className={`quiet square ${page ? "active" : ""}`} {...keyed("settings")} title={hint("settings.title", "settings")} aria-label={t("settings.title")} aria-current={Boolean(page)}
-        onClick={() => (page ? run.closeSettings() : run.openSettings())}><Icon name="cog" /></button>
-      <a className="quiet square button" href="https://github.com/rbstxt/simplerender" target="_blank" rel="noreferrer" title="GitHub" aria-label="GitHub"><Icon name="github" /></a>
-    </>
-  );
-}
+const SettingsButton = ({ page, className, ...props }) =>
+  <button className={`${className} ${page ? "active" : ""}`} {...keyed("settings")} aria-current={Boolean(page)} onClick={() => (page ? run.closeSettings() : run.openSettings())} {...props} />;
 
 function Row({ place, job, active, hotkey, text }) {
   return (
@@ -110,7 +103,7 @@ export function Sidebar({ jobs, explorers, selected, page, statusText, onNew }) 
           ))}
           {jobs.length > 0 && <Clear jobs={jobs} className="all">{t("list.clear")}</Clear>}
         </div>
-        <footer><Links page={page} /></footer>
+        <SettingsButton page={page} className="row"><Icon name="cog" />{t("settings.title")}<Key>settings</Key></SettingsButton>
       </nav>
     </div>
   );
@@ -141,7 +134,7 @@ export function Tabs({ jobs, explorers, selected, page, statusText, onNew }) {
       <button className={`quiet square ${selected || page ? "" : "active"}`} {...keyed("new")} title={hint("list.new", "new")} aria-label={t("list.new")} onClick={onNew}><Icon name="add" /></button>
       <span className="space" />
       {jobs.length > 0 && <Clear jobs={jobs} name={t("list.clear")} className="square"><Icon name="trash" /></Clear>}
-      <Links page={page} />
+      <SettingsButton page={page} className="quiet square" title={hint("settings.title", "settings")} aria-label={t("settings.title")}><Icon name="cog" /></SettingsButton>
     </nav>
   );
 }

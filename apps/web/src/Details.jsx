@@ -1,11 +1,10 @@
 /** What Scratch says about a project, beside the list it is chosen from. */
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon.jsx";
+import { Stack } from "./Stack.jsx";
 import { hint } from "./Key.jsx";
 import { language, t } from "./i18n.js";
-import { pageOf } from "./project.js";
-
-export const picture = (id, size) => `https://uploads.scratch.mit.edu/get_image/project/${id}_${size}.png`;
+import { pageOf, picture } from "./project.js";
 
 const known = new Map(); // project id -> what Scratch answered
 function useFacts(id) {
@@ -37,7 +36,7 @@ function One({ project, author }) {
   const history = facts?.history ?? { shared: project.shared };
   return (
     <>
-      <img className="cover" key={project.id} src={picture(project.id, "480x360")} alt="" />
+      <img className="cover" key={project.id} style={{ backgroundImage: `url(${picture(project.id, "240x180")})` }} src={picture(project.id, "480x360")} alt="" />
       <h2>{project.title || t("picker.untitled")}</h2>
       <p className="by">#{project.id}<span>{facts?.author?.username ?? author}</span></p>
       <dl className="stats">{STATS.map((key) => <div key={key}><dd>{stats[key]?.toLocaleString(language()) ?? "–"}</dd><dt>{t(`detail.${key}`)}</dt></div>)}</dl>
@@ -51,7 +50,7 @@ function One({ project, author }) {
 
 const Several = ({ projects }) => (
   <>
-    <div className="stack">{projects.slice(-3).map((p) => <img key={p.id} src={picture(p.id, "480x360")} alt="" />)}</div>
+    <Stack ids={projects.map((p) => p.id)} />
     <h2>{t("picker.items", { n: projects.length })}</h2>
   </>
 );

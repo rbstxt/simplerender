@@ -43,6 +43,7 @@ function parse(bytes) {
 
 /** Projects on Placeholder (share.turbowarp.org) have a UUID, those on Scratch a number. */
 export const isShare = (id) => id.includes("-");
+export const picture = (id, size) => `https://uploads.scratch.mit.edu/get_image/project/${id}_${size}.png`;
 export const pageOf = (id) => (isShare(id) ? `https://share.turbowarp.org/projects/${id}` : `https://scratch.mit.edu/projects/${id}`);
 
 /** Placeholder allows no reading from other sites, so its files come through worker.js. */

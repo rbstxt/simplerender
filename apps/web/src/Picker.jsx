@@ -1,6 +1,7 @@
 /** Chooses projects from what users share or studios hold. */
 import { useEffect, useId, useRef, useState } from "react";
-import { Details, picture } from "./Details.jsx";
+import { Details } from "./Details.jsx";
+import { picture } from "./project.js";
 import { Icon } from "./Icon.jsx";
 import { Key, KeyList, hint, keyed } from "./Key.jsx";
 import { Settings } from "./Settings.jsx";
