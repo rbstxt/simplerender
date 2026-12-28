@@ -1,7 +1,8 @@
 const PATHS = {
   add: "M8 3v10M3 8h10",
   file: "M9 2H4v12h8V5zM9 2v3h3",
-  sidebar: "M2 3h12v10H2zM3 3v10M4 3v10M5 3v10M6 3v10",
+  sidebar: "M2 3h12v10H2zM6 3v10",
+  sidebarOpen: "M2 3h12v10H2zM3 3v10M4 3v10M5 3v10M6 3v10",
   up: "M8 13V3M4 7l4-4 4 4",
   close: "M4 4l8 8M12 4l-8 8",
   settings: "M2 5h6M12 5h2M2 11h2M8 11h6M8 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 11a2 2 0 1 0 4 0a2 2 0 1 0-4 0",

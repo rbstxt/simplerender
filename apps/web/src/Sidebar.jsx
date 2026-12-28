@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
 import { Key, keyed } from "./Key.jsx";
+import { useDock, useRowMotion } from "./motion.js";
 import * as run from "./runner.js";
 
 const SECTIONS = [
@@ -30,9 +31,9 @@ function Clear({ jobs, name, children, className }) {
   );
 }
 
-function Row({ job, active, hotkey, text }) {
+function Row({ place, job, active, hotkey, text }) {
   return (
-    <li className={active ? "active" : ""}>
+    <li data-row={place} className={active ? "active" : ""}>
       <button className="row" aria-current={active} {...(hotkey && keyed(hotkey))} onClick={() => run.select(job.id)}>
         {job.thumbnail ? <img src={job.thumbnail} alt="" /> : <span className="thumb" />}
         <span className="name">{job.title}<small className={job.status === "error" ? "bad" : ""}>{text}</small></span>
@@ -45,11 +46,8 @@ function Row({ job, active, hotkey, text }) {
 
 export function Sidebar({ jobs, selected, statusText, onNew }) {
   const [folded, setFolded] = useState(folds);
-  const [narrow, setNarrow] = useState(() => localStorage.getItem("sidebar") === "narrow");
-  const toggle = () => {
-    setNarrow(!narrow);
-    localStorage.setItem("sidebar", narrow ? "wide" : "narrow");
-  };
+  const { dock, toggle } = useDock();
+  const list = useRef();
   const fold = (key) => {
     const next = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
     setFolded(next);
@@ -58,19 +56,21 @@ export function Sidebar({ jobs, selected, statusText, onNew }) {
   const sections = SECTIONS.map(([key, name, holds]) => ({ key, name, jobs: jobs.filter(holds), open: !folded.includes(key) })).filter((s) => s.jobs.length);
   const order = sections.flatMap((s) => (s.open ? s.jobs.map((j) => j.id) : []));
   const at = order.indexOf(selected);
+  useRowMotion(list, sections.map((s) => [s.key, s.open, ...s.jobs.map((j) => j.id)]).join());
   const hotkeys = { [order[at - 1]]: "[", [order[at + 1]]: "]" };
   return (
-    <nav aria-label="作品" data-narrow={narrow || undefined}>
-      <button className="quiet toggle" {...keyed("⌘B")} aria-label="サイドバー" aria-expanded={!narrow} onClick={toggle}><Icon name="sidebar" /></button>
+    <div className="side" data-dock={dock}>
+    <button className="quiet square toggle" {...keyed("⌘B")} aria-label="サイドバー" aria-expanded={dock === "open"} onClick={toggle}><Icon name="sidebar" /><Icon name="sidebarOpen" /></button>
+    <nav aria-label="作品">
       <button className={selected ? "row" : "row active"} {...keyed("N")} onClick={() => { onNew(); document.querySelector(".url textarea")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
-      <div className="sections">
+      <div className="sections" ref={list}>
         {sections.map((s) => (
           <section key={s.key} aria-label={s.name}>
-            <div className="head">
+            <div className="head" data-row={s.key}>
               <button className="fold" aria-expanded={s.open} onClick={() => fold(s.key)}>{s.name}{!s.open && <small>{s.jobs.length}</small>}</button>
               <Clear jobs={s.jobs} name={`${s.name}をすべて消す`} className="square"><Icon name="close" /></Clear>
             </div>
-            {s.open && <ul>{s.jobs.map((j) => <Row key={j.id} job={j} active={j.id === selected} hotkey={hotkeys[j.id]} text={statusText(j)} />)}</ul>}
+            {s.open && <ul>{s.jobs.map((j) => <Row key={j.id} place={`${s.key} ${j.id}`} job={j} active={j.id === selected} hotkey={hotkeys[j.id]} text={statusText(j)} />)}</ul>}
           </section>
         ))}
       </div>
@@ -82,5 +82,6 @@ export function Sidebar({ jobs, selected, statusText, onNew }) {
         <a href="https://github.com/TurboWarp/scaffolding">TurboWarp</a>
       </footer>
     </nav>
+    </div>
   );
 }

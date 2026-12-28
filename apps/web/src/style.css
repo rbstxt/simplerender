@@ -15,6 +15,7 @@
   color: var(--text);
   background: var(--deep);
 }
+@font-face { font-family: OpenMono; src: url("/fonts/OpenMono-Regular.woff2") format("woff2"); font-display: block; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 h1, p, ul, fieldset { margin: 0; padding: 0; border: 0; }
@@ -42,9 +43,31 @@ body:has(:is(input[type="text"], input[type="number"], input[type="search"], tex
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .app { display: grid; grid-template-columns: auto minmax(0, 1fr); height: 100dvh; padding: 8px 8px 8px 0; }
-nav { display: flex; flex-direction: column; gap: 8px; width: 248px; padding: 4px 8px; min-height: 0; }
-.toggle { align-self: flex-end; width: 32px; min-height: 32px; padding: 0; }
-.sections { flex: 1; overflow-y: auto; min-height: 0; margin-top: 12px; scrollbar-width: thin; }
+nav { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px; min-height: 0; }
+/* The sidebar opens, closes and peeks as in OpenCode's desktop app: its springs, written as curves. */
+@media (min-width: 761px) {
+  :root { --spring: linear(0, .099, .286, .472, .626, .742, .826, .885, .925, .951, .969, .98, .987, .992, .995, .997, 1); }
+  .side { width: 248px; transition: width .4s var(--spring); }
+  nav { position: fixed; z-index: 1; inset: 0 auto 0 0; width: 248px; padding: 52px 8px 12px; background: var(--deep); transition: translate .4s var(--spring), visibility 0s, box-shadow .25s; }
+  nav::after { content: ""; position: absolute; inset: 0; background: var(--deep); opacity: 0; pointer-events: none; transition: opacity .22s ease-out; }
+  .toggle { position: fixed; z-index: 2; top: 17px; left: 212px; transition: translate .4s var(--spring); }
+  .toggle .icon { grid-area: 1 / 1; transition: opacity .4s var(--spring); }
+  main header { transition: margin .4s var(--spring); }
+  .side:not([data-dock="open"]) {
+    width: 8px;
+    .toggle { translate: -193px; }
+    + main header { margin-left: 30px; }
+  }
+  /* Hidden, not removed, so its shortcuts keep working. */
+  .side:is([data-dock="closed"], [data-dock="leaving"]) nav { translate: -240px; visibility: hidden; transition: translate .4s var(--spring), visibility 0s .4s, box-shadow .25s; }
+  .side[data-dock="closed"] nav::after { opacity: .5; }
+  .side[data-dock="peek"] nav { box-shadow: 9px 0 28px #0005, 1px 0 4px #0003; transition-duration: .24s, 0s, .24s; }
+  .side[data-dock="leaving"] nav { transition-duration: .18s, 0s, .18s; transition-delay: 0s, .18s, 0s; }
+}
+.side:not([data-dock="open"]) .toggle .icon + .icon, .side[data-dock="open"] .toggle .icon:first-child { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .side, .side *, .side nav::after, main header { transition: none !important; } }
+.toggle { display: grid; place-items: center; }
+.sections { position: relative; flex: 1; overflow-y: auto; min-height: 0; margin-top: 12px; scrollbar-width: thin; }
 .sections section + section { margin-top: 18px; }
 .sections ul { display: grid; gap: 3px; margin-top: 3px; }
 .head { position: relative; display: flex; align-items: center; height: 28px; border-radius: 6px; }
@@ -70,13 +93,6 @@ li:hover > .row, li:has(.remove:focus-visible) > .row { padding-right: 40px; }
 @media (hover: none) { .remove { opacity: 1; } nav li > .row { padding-right: 40px; } }
 nav li i { position: absolute; inset: auto 0 0; height: 2px; background: var(--text); transform-origin: left; }
 nav footer { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
-/* The list stays laid out while hidden, so its shortcuts keep working. */
-@media (min-width: 761px) {
-  nav[data-narrow] { width: 48px; }
-  nav[data-narrow] > .row { overflow: hidden; }
-  nav[data-narrow] .sections { visibility: hidden; overflow: hidden; }
-  nav[data-narrow] :is(footer, .all) { display: none; }
-}
 nav footer a:hover, main header a:hover { text-decoration: underline; }
 
 main { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px 16px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
@@ -92,7 +108,7 @@ main header output { margin-left: auto; font-variant-numeric: tabular-nums; }
 .empty .stage { position: absolute; width: 1px; height: 1px; overflow: hidden; visibility: hidden; }
 .host { visibility: hidden; }
 .host[data-visible="true"] { visibility: visible; }
-.host iframe { width: 100%; height: 100%; border: 0; border-radius: 6px; }
+.host iframe { pointer-events: none; width: 100%; height: 100%; border: 0; border-radius: 6px; }
 .stage > .player { inset: 0; height: fit-content; aspect-ratio: auto; }
 .player video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }
 .controls { display: flex; align-items: center; gap: 4px; height: 36px; margin-top: 8px; }
@@ -165,7 +181,7 @@ fieldset:disabled select, .more:disabled { opacity: .5; }
 input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
 
 .home { margin: auto; width: min(720px, 100%); display: grid; gap: 14px; }
-.home h1 { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; text-align: center; }
+.home h1 { font: 400 32px/40px OpenMono, monospace; text-align: center; }
 .hint { color: var(--muted); font-size: 13px; text-align: center; }
 
 .picking { padding: 0; gap: 0; }
@@ -212,7 +228,7 @@ input[type="checkbox"]:indeterminate::after { content: ""; width: 8px; height: 2
 @media (max-width: 760px) {
   .controls .wide { display: none; }
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; }
-  nav { flex-direction: row; width: auto; overflow-x: auto; }
+  nav { flex-direction: row; overflow-x: auto; }
   nav > .row { width: auto; }
   .sections, .sections ul { display: flex; flex: none; gap: 8px; margin: 0; overflow: visible; }
   .sections section { display: flex; align-items: center; margin: 0 !important; }

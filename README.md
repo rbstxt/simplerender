@@ -41,6 +41,7 @@ npm run dev      # Web版の開発用サーバー
 
 - [`packages/engines`](packages/engines) は [GPL-3.0](packages/engines/LICENSE) です。
 - [`packages/cli/src/zsmb`](packages/cli/src/zsmb)（モーションブラー）は [Zoidium](https://github.com/rbstxt/zoidium) の ZSMB で、[MIT](packages/cli/src/zsmb/LICENSE) です。
+- [`apps/web/public/fonts`](apps/web/public/fonts) の [OpenMono](https://openmono.com/) は [SIL OFL 1.1](apps/web/public/fonts/OpenMono-OFL.txt) です。
 
 エンジン本体はこのリポジトリに含めていません。必要になったときに配布元から取得します。FastWarp と TurboTurboWarp は GPL-3.0、`@turbowarp/scaffolding` は MPL-2.0 です。Web版をビルドした出力にはエンジンが入るので、公開するときは同梱の LICENSE も一緒に配信してください。
 
