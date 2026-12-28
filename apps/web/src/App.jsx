@@ -42,7 +42,7 @@ function Home({ settings, add }) {
   };
   return (
     <div className="home">
-      <h1>Scratchのイントロを動画にする</h1>
+      <h1>SimpleRender</h1>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="composer url">
           <textarea rows={Math.min(12, lines)} inputMode="url" enterKeyHint="go" autoFocus autoComplete="off" spellCheck="false" value={text}

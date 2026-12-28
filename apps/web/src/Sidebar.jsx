@@ -45,6 +45,11 @@ function Row({ job, active, hotkey, text }) {
 
 export function Sidebar({ jobs, selected, statusText, onNew }) {
   const [folded, setFolded] = useState(folds);
+  const [narrow, setNarrow] = useState(() => localStorage.getItem("sidebar") === "narrow");
+  const toggle = () => {
+    setNarrow(!narrow);
+    localStorage.setItem("sidebar", narrow ? "wide" : "narrow");
+  };
   const fold = (key) => {
     const next = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
     setFolded(next);
@@ -55,8 +60,8 @@ export function Sidebar({ jobs, selected, statusText, onNew }) {
   const at = order.indexOf(selected);
   const hotkeys = { [order[at - 1]]: "[", [order[at + 1]]: "]" };
   return (
-    <nav aria-label="作品">
-      <button className="brand" aria-label="SimpleRender、新しい作品" onClick={onNew}>SimpleRender</button>
+    <nav aria-label="作品" data-narrow={narrow || undefined}>
+      <button className="quiet toggle" {...keyed("⌘B")} aria-label="サイドバー" aria-expanded={!narrow} onClick={toggle}><Icon name="sidebar" /></button>
       <button className={selected ? "row" : "row active"} {...keyed("N")} onClick={() => { onNew(); document.querySelector(".url textarea")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
       <div className="sections">
         {sections.map((s) => (
