@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 target=$1
-rev=86d152c414aac5869c6b9aea6c3dbe2b4548dda5
+rev=5fd1fb6832353425c14f56a546b9ecce98bacae8
 if [[ -f $target/$rev ]]; then exit 0; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
