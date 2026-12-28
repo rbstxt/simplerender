@@ -76,7 +76,7 @@ export function Timeline({ job, disabled }) {
       <p>
         <span>{t("timeline.range", { from: clock(from), to: clock(to), seconds: fixed(plan.durationSec, 1) })}</span>
         <span>{songs.length ? t("timeline.sounds", { sounds: songs }) : t("timeline.silent")}</span>
-        {job.planEdited && !disabled && <span><button className="link" {...keyed("Z")} onClick={() => resetPlan(job.id)}>{t("timeline.reset")}</button> <Key>Z</Key></span>}
+        {job.planEdited && !disabled && <span><button className="link" {...keyed("resetRange")} onClick={() => resetPlan(job.id)}>{t("timeline.reset")}</button> <Key>resetRange</Key></span>}
       </p>
     </div>
   );

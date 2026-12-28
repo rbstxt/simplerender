@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Icon } from "./Icon.jsx";
-import { keyed } from "./Key.jsx";
-import { t, withKey } from "./i18n.js";
+import { hint, keyed } from "./Key.jsx";
+import { t } from "./i18n.js";
 import * as run from "./runner.js";
 import { Select } from "./Select.jsx";
 
 /** `name`: what it is called, in locales/*.json. */
-const Option = ({ name, hotkey, ...props }) => <Select label={t(name)} title={hotkey ? withKey(name, hotkey) : undefined} hotkey={hotkey} {...props} />;
+const Option = ({ name, hotkey, ...props }) => <Select label={t(name)} title={hotkey ? hint(name, hotkey) : undefined} hotkey={hotkey} {...props} />;
 
 /** Zooming in cuts the black edges some projects draw inside their own picture. */
 function Zoom({ value, onChange }) {
@@ -30,16 +30,17 @@ const named = (group, keys) => keys.map((key) => [key, t(`${group}.${key}`)]);
 
 export function Settings({ value, onChange }) {
   const fixed = Object.hasOwn(BACKGROUNDS, value.background);
+  const id = `more${useId()}`;
   const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
   return (
     <>
-      <Option name="option.quality" hotkey="Q" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
-      <Option name="option.fps" hotkey="P" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
-      <Option name="option.blur" hotkey="B" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
+      <Option name="option.quality" hotkey="quality" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
+      <Option name="option.fps" hotkey="fps" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
+      <Option name="option.blur" hotkey="blur" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
         options={named("blur", [0, 0.25, 0.5, 1])} />
-      <button type="button" className="quiet more" {...keyed("G")} popoverTarget="more-settings" data-changed={changed}
-        title={withKey("option.more", "G")} aria-label={t(changed ? "option.moreChanged" : "option.more")}><Icon name="settings" /></button>
-      <div id="more-settings" popover="auto" role="group" aria-label={t("option.more")}>
+      <button type="button" className="quiet more" {...keyed("more")} popoverTarget={id} data-changed={changed}
+        title={hint("option.more", "more")} aria-label={t(changed ? "option.moreChanged" : "option.more")}><Icon name="settings" /></button>
+      <div id={id} popover="auto" role="group" aria-label={t("option.more")}>
         <Option named name="option.engine" value={value.engine} onChange={(engine) => onChange({ engine })} options={Object.entries(run.ENGINES)} />
         <Option named name="option.sounds" value={value.sounds} onChange={(sounds) => onChange({ sounds })} options={named("sounds", run.SOUNDS)} />
         <Option named name="option.crop" value={value.crop} onChange={(crop) => onChange({ crop })} options={named("crop", run.CROPS)} />

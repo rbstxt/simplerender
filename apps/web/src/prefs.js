@@ -1,8 +1,9 @@
 /** How the app itself looks. What a video looks like is in runner.js. */
 import { useSyncExternalStore } from "react";
+import { setOwnKeys } from "./shortcuts.js";
 import { LANGUAGES, matchLanguage, setWords } from "./i18n.js";
 
-const DEFAULTS = { layout: "sidebar", view: "list", language: "system", colors: "system", font: "", scale: 100, motion: "system" };
+const DEFAULTS = { layout: "sidebar", view: "list", language: "system", colors: "system", font: "", scale: 100, motion: "system", keys: {} };
 export const SCALES = [80, 90, 100, 110, 125, 150];
 const saved = () => { try { return JSON.parse(localStorage.getItem("prefs")); } catch { return null; } };
 let prefs = { ...DEFAULTS, ...saved() };
@@ -13,6 +14,7 @@ export const usePrefs = () => useSyncExternalStore(subscribe, () => prefs);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const root = document.documentElement;
 function apply() {
+  setOwnKeys(prefs.keys);
   root.style.colorScheme = prefs.colors === "system" ? "" : prefs.colors; // index.html does this too, before the first paint
   root.style.fontFamily = prefs.font.trim() ? `${JSON.stringify(prefs.font.trim())}, system-ui, sans-serif` : "";
   root.style.setProperty("--scale", prefs.scale / 100);

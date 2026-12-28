@@ -1,13 +1,14 @@
 /** The settings page: OpenCode's, with its search. */
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
-import { keyText, keyed } from "./Key.jsx";
+import { keyed } from "./Key.jsx";
 import { LANGUAGES, t } from "./i18n.js";
 import { SCALES, setPrefs, usePrefs } from "./prefs.js";
 import { closeSettings, getState, openSettings, saveSettings } from "./runner.js";
 import { Select } from "./Select.jsx";
 import { findIn, searchEntries } from "./search.js";
-import { APP_KEYS, LIST_KEYS, PLAYER_KEYS } from "./shortcuts.js";
+import { GROUPS } from "./shortcuts.js";
+import { Shortcuts } from "./Shortcuts.jsx";
 
 const Switch = ({ label, on, onChange }) =>
   <button type="button" className="switch" role="switch" aria-label={label} aria-checked={on} onClick={() => onChange(!on)} />;
@@ -29,7 +30,6 @@ function Cards({ label, value, options, onChange }) {
   );
 }
 
-const keyRow = (group) => ([key, title]) => ({ id: `${group}.${title}`, title, control: () => <kbd>{keyText(key)}</kbd> });
 const link = (title, url, extra) => ({ id: url, title, ...extra, control: () => <a className="out" href={url} target="_blank" rel="noreferrer">{url.replace("https://github.com/", "")}<Icon name="out" /></a> });
 
 /** `words` are found by the search too. A row's `title` is a key in locales/*.json, its `name` a name that is the same everywhere. */
@@ -54,14 +54,14 @@ const PAGES = [
     { id: "motion", title: "settings.motion", words: "reduce motion animation",
       control: (p, label) => <Select label={label} value={p.motion} onChange={(motion) => setPrefs({ motion })} options={[["system", t("settings.system")], ["on", t("option.on")], ["off", t("option.off")]]} /> },
   ] }] },
-  { id: "shortcuts", icon: "keys", words: "keyboard hotkey keys", sections: [{ title: "settings.app", rows: APP_KEYS.map(keyRow("app")) }, { title: "settings.view", rows: LIST_KEYS.map(keyRow("list")) }, { title: "settings.player", rows: PLAYER_KEYS.map(keyRow("player")) }] },
+  { id: "shortcuts", icon: "keys", words: "keyboard hotkey keys import export", Body: Shortcuts, sections: Object.values(GROUPS).map((rows) => ({ rows: rows.map(([id, title, , values]) => ({ id: `key.${id}`, title, values })) })) },
   { id: "about", icon: "info", words: "about license credits", sections: [
     { rows: [link("settings.source", "https://github.com/rbstxt/simplerender", { words: "github source" })] },
     { title: "settings.engines", rows: [["TurboTurboWarp", "https://github.com/TurboTurboWarp/1"], ["FastWarp", "https://github.com/rbstxt/fastwarp"], ["TurboWarp", "https://github.com/TurboWarp/scaffolding"]]
       .map(([name, url]) => link(null, url, { name })) },
   ] },
 ];
-const titleOf = (row) => row.name ?? t(row.title);
+const titleOf = (row) => row.name ?? t(row.title, row.values);
 const entries = () => PAGES.flatMap((page) => {
   const place = t(`settings.${page.id}`);
   return [{ id: page.id, page: page.id, icon: page.icon, title: place, place: "", words: page.words ?? "", top: true },
@@ -118,7 +118,7 @@ export function Preferences({ page: id }) {
     const row = shown.target && document.getElementById(`setting-${shown.target}`);
     if (!row) { panel.current.scrollTop = 0; return; }
     row.scrollIntoView({ block: "center" });
-    row.animate([{ background: "var(--active)" }, { background: "transparent" }], { duration: 1800, easing: "ease-in" });
+    row.animate([{ background: "var(--active)" }, { background: "var(--active)", offset: .4 }, { background: "transparent" }], { duration: 1800, easing: "ease-out" });
   }, [shown]);
   useEffect(() => {
     const close = (e) => { if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) closeSettings(); };
@@ -132,7 +132,7 @@ export function Preferences({ page: id }) {
         <button type="button" className="quiet item" onClick={closeSettings}><Icon name="back" />{t("settings.back")}</button>
         <div className="find" data-filled={Boolean(query)}>
           <Icon name="search" />
-          <input ref={input} {...keyed("⌘F")} role="combobox" aria-expanded={searching} aria-controls="settings-results" aria-activedescendant={found.length ? `settings-result-${active}` : undefined}
+          <input ref={input} {...keyed("search")} role="combobox" aria-expanded={searching} aria-controls="settings-results" aria-activedescendant={found.length ? `settings-result-${active}` : undefined}
             aria-label={t("settings.search")} placeholder={t("settings.search")} spellCheck="false" autoComplete="off" value={query} onChange={(e) => search(e.target.value)} onKeyDown={press} />
           {query && <button type="button" className="quiet" aria-label={t("settings.clearSearch")} title={t("settings.clearSearch")} onClick={() => { search(""); input.current.focus(); }}><Icon name="close" /></button>}
         </div>
@@ -143,8 +143,8 @@ export function Preferences({ page: id }) {
         )}
       </div>
       <div className="page">
-        <h1>{t(`settings.${page.id}`)}</h1>
-        {page.sections.map((s, i) => (
+        {page.Body ? <page.Body title={t(`settings.${page.id}`)} prefs={prefs} /> : <h1>{t(`settings.${page.id}`)}</h1>}
+        {!page.Body && page.sections.map((s, i) => (
           <section key={i}>
             {s.title && <h2>{t(s.title)}</h2>}
             <ul>{s.rows.map((row) => <li key={row.id} id={`setting-${row.id}`}><span>{titleOf(row)}</span>{row.control(prefs, titleOf(row))}</li>)}</ul>

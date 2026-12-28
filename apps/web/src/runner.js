@@ -19,8 +19,10 @@ const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "erro
 
 export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoDownload: false };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
-/** `page`: the settings page shown instead of a project, if any. `offer`: whether to ask about saving automatically. */
-let state = { jobs: [], selected: null, page: null, offer: false, settings: { ...DEFAULTS, ...saved() } };
+/** Users and studios whose projects are looked through: {id, lists, title, n, more, cover}, the newest first. */
+const savedExplorers = () => { try { return JSON.parse(localStorage.getItem("explorers")) ?? []; } catch { return []; } };
+/** `selected`: the id of a job or an explorer. `page`: the settings page shown instead of a project, if any. `offer`: whether to ask about saving automatically. */
+let state = { jobs: [], explorers: savedExplorers(), selected: null, page: null, offer: false, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getState = () => state;
@@ -29,6 +31,20 @@ const find = (id) => state.jobs.find((j) => j.id === id);
 const update = (id, patch) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) });
 
 export const select = (id) => set({ selected: id, page: null });
+const setExplorers = (explorers, patch) => {
+  set({ explorers, ...patch });
+  localStorage.setItem("explorers", JSON.stringify(explorers));
+};
+export function explore(lists) {
+  const id = lists.map((l) => `${l.kind}/${l.id}`.toLowerCase()).join(" ");
+  const known = state.explorers.some((x) => x.id === id);
+  setExplorers(known ? state.explorers : [{ id, lists, title: lists.map((l) => l.id).join(", ") }, ...state.explorers], { selected: id, page: null });
+}
+export function updateExplorer(id, patch) {
+  const now = state.explorers.find((x) => x.id === id);
+  if (now && Object.keys(patch).some((k) => patch[k] !== now[k])) setExplorers(state.explorers.map((x) => (x === now ? { ...x, ...patch } : x)));
+}
+export const closeExplorers = (ids) => setExplorers(state.explorers.filter((x) => !ids.includes(x.id)), { selected: ids.includes(state.selected) ? null : state.selected });
 export const openSettings = (page = "general") => set({ page });
 export const closeSettings = () => set({ page: null });
 export function saveSettings(patch) {
@@ -99,7 +115,7 @@ export function removeAll(ids) {
     downloads.delete(id);
     if (result) URL.revokeObjectURL(result.url);
   }
-  const at = state.jobs.findIndex((j) => j.id === state.selected);
+  const at = state.jobs.findIndex((j) => j.id === state.selected); // -1 for an explorer, which stays
   const next = kept({ id: state.selected }) ? state.selected : (state.jobs.slice(at).find(kept) ?? state.jobs.slice(0, at).findLast(kept))?.id ?? null;
   set({ jobs: state.jobs.filter(kept), selected: next });
   if (gone.has(current?.id)) current.abort();

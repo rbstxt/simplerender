@@ -1,7 +1,8 @@
 /** What Scratch says about a project, beside the list it is chosen from. */
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon.jsx";
-import { language, t, withKey } from "./i18n.js";
+import { hint } from "./Key.jsx";
+import { language, t } from "./i18n.js";
 import { pageOf } from "./project.js";
 
 export const picture = (id, size) => `https://uploads.scratch.mit.edu/get_image/project/${id}_${size}.png`;
@@ -62,7 +63,7 @@ export function Details({ chosen, current, author, onClear, onClose }) {
     <aside className="details" aria-label={t("picker.details")}>
       <header>
         <span>{t("picker.details")}</span>
-        <button type="button" className="quiet square" title={withKey("picker.close", "I")} aria-label={t("picker.close")} onClick={onClose}><Icon name="close" /></button>
+        <button type="button" className="quiet square" title={hint("picker.close", "details")} aria-label={t("picker.close")} onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="facts">{several ? <Several projects={chosen} /> : <One project={current} author={current.author ?? author} />}</div>
       <footer>

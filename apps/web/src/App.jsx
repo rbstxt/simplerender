@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Activity, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon.jsx";
 import { Key, keyed, pressKey } from "./Key.jsx";
 import { Tabs, Sidebar } from "./List.jsx";
@@ -56,7 +56,7 @@ function Home({ settings, add }) {
         <div className="bar">
           <Settings value={settings} onChange={run.saveSettings} />
           <span className="space" />
-          <button type="button" className="quiet" {...keyed("⌘O")} onClick={() => picker.current.click()}><Icon name="file" />{t("home.openFile")}<Key>⌘O</Key></button>
+          <button type="button" className="quiet" {...keyed("open")} onClick={() => picker.current.click()}><Icon name="file" />{t("home.openFile")}<Key>open</Key></button>
           <input ref={picker} type="file" accept=".sb3" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
       </form>
@@ -81,12 +81,12 @@ function JobBar({ job, offer }) {
         <fieldset disabled={busy}><Settings value={job.settings} onChange={(s) => run.changeJob(job.id, s)} /></fieldset>
         <span className="space" />
         {busy
-          ? <button className="quiet" {...keyed("X")} onClick={() => run.cancel(job.id)}>{t("job.cancel")}<Key>X</Key></button>
+          ? <button className="quiet" {...keyed("cancel")} onClick={() => run.cancel(job.id)}>{t("job.cancel")}<Key>cancel</Key></button>
           : <>
               {next && <span className="advice">{t(used.engine === "ttw" ? "job.odd" : "job.unstable")}{" "}
-                <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{t("job.redrawWith", { engine: run.ENGINES[next] })}</button> <Key>E</Key></span>}
-              {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{t(used ? "job.redraw" : "job.render")}<Key>R</Key></button>}
-              {used && <span className="save"><a className="primary button" {...keyed("S")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.saveByHand(job.id)}><Icon name="save" />{t("job.save", { size: megabytes(used.size) })}<Key>S</Key></a>
+                <button className="link" {...keyed("otherEngine")} onClick={() => run.rerun(job.id, { engine: next })}>{t("job.redrawWith", { engine: run.ENGINES[next] })}</button> <Key>otherEngine</Key></span>}
+              {changed && <button className={used ? "quiet" : "primary"} {...keyed("redraw")} onClick={() => run.rerun(job.id)}>{t(used ? "job.redraw" : "job.render")}<Key>redraw</Key></button>}
+              {used && <span className="save"><a className="primary button" {...keyed("save")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.saveByHand(job.id)}><Icon name="save" />{t("job.save", { size: megabytes(used.size) })}<Key>save</Key></a>
                 {offer && <span className="bubble" role="status">{t("save.offer")}<span><button className="quiet" onClick={() => run.answerOffer(false)}>{t("save.no")}</button><button className="primary" onClick={() => run.answerOffer(true)}>{t("save.yes")}</button></span></span>}
               </span>}
             </>}
@@ -119,7 +119,7 @@ function Stage({ job }) {
       <div role="status">
         <p>{say(job.error) || statusText(job)}</p>
         {job.errorDetail && <p className="detail">{say(job.errorDetail)}</p>}
-        {job.status === "error" && <button className="quiet" {...keyed("R")} onClick={() => run.rerun(job.id)}>{t("job.retry")}<Key>R</Key></button>}
+        {job.status === "error" && <button className="quiet" {...keyed("redraw")} onClick={() => run.rerun(job.id)}>{t("job.retry")}<Key>redraw</Key></button>}
       </div>
     </div>
   );
@@ -144,25 +144,21 @@ function useLayout({ layout, scale }) {
 }
 
 export function App() {
-  const { jobs, selected, settings, page, offer } = useSyncExternalStore(run.subscribe, run.getState);
+  const { jobs, explorers, selected, settings, page, offer } = useSyncExternalStore(run.subscribe, run.getState);
   const layout = useLayout(usePrefs()); // all text is written again when the language changes
   const job = page ? null : jobs.find((j) => j.id === selected);
+  const explorer = page ? null : explorers.find((x) => x.id === selected);
   const List = layout === "tabs" ? Tabs : Sidebar;
   const [dropping, setDropping] = useState(false);
-  const [lists, setLists] = useState(null);
   /** Starts the projects that text links to, and lets the visitor choose from users and studios. */
   const add = (text) => {
     const found = readLinks(text);
     run.addProjects(found.projects);
-    if (found.lists.length) {
-      setLists(found.lists);
-      run.select(null);
-    }
+    if (found.lists.length) run.explore(found.lists);
     return found.projects.length + found.lists.length > 0;
   };
 
   const startNew = () => {
-    setLists(null);
     run.select(null);
     setTimeout(() => document.querySelector(".url textarea")?.focus());
   };
@@ -184,10 +180,11 @@ export function App() {
     return () => { for (const [name, fn] of Object.entries(on)) window.removeEventListener(name, fn); };
   }, []);
 
+  const added = new Set(jobs.map((j) => j.source.pid));
   return (
     <div className="app" data-layout={layout}>
-      <List jobs={jobs} selected={job?.id} page={page} statusText={statusText} onNew={startNew} />
-      <main className={job ? "" : page || lists ? "empty picking" : "empty"}>
+      <List jobs={jobs} explorers={explorers} selected={job?.id ?? explorer?.id} page={page} statusText={statusText} onNew={startNew} />
+      <main className={job ? "" : page || explorer ? "empty picking" : "empty"}>
         {job && (
           <header>
             <h1>{job.source.pid ? <a href={pageOf(job.source.pid)} target="_blank" rel="noreferrer">{job.title}</a> : job.title}</h1>
@@ -200,9 +197,13 @@ export function App() {
           <div className="host" ref={run.attachHost} data-visible={job?.status === "rendering"} />
           <Stage job={job} />
         </div>
-        {page ? <Preferences page={page} /> : !job && lists ? <Picker key={lists.map((l) => l.id).join()} lists={lists} settings={settings} added={new Set(jobs.map((j) => j.source.pid))}
-          onAdd={(projects) => { setLists(null); run.addProjects(projects); }} onClose={() => setLists(null)} />
-          : !job ? <Home settings={settings} add={add} /> : !job.failedLoad && <JobBar key={job.id} job={job} offer={offer && !settings.autoDownload} />}
+        {/* The others keep what was chosen, found and scrolled to. */}
+        {explorers.map((x) => (
+          <Activity key={x.id} mode={x === explorer ? "visible" : "hidden"}>
+            <Picker explorer={x} settings={settings} added={added} />
+          </Activity>
+        ))}
+        {page ? <Preferences page={page} /> : job ? !job.failedLoad && <JobBar key={job.id} job={job} offer={offer && !settings.autoDownload} /> : !explorer && <Home settings={settings} add={add} />}
       </main>
       {dropping && <div className="drop">{t("home.drop")}</div>}
     </div>

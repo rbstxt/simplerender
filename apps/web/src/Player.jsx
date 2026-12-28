@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
 import { Select } from "./Select.jsx";
-import { keyText } from "./Key.jsx";
-import { t, withKey } from "./i18n.js";
-import { APP_KEYS, PLAYER_KEYS } from "./shortcuts.js";
+import { KeyList, hint } from "./Key.jsx";
+import { t } from "./i18n.js";
+import { GROUPS, keyIn, keysOf } from "./shortcuts.js";
 
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -72,29 +72,29 @@ export function Player({ src, fps, frames, name }) {
     idle.current = setTimeout(() => { if (box.current) box.current.dataset.idle = ""; }, 2500);
   };
 
-  const keys = {
-    " ": toggle, k: toggle, ",": () => step(-1), ".": () => step(1), j: () => seek(now() - 10), l: () => seek(now() + 10),
-    arrowleft: (e) => seek(now() - (e.shiftKey ? 1 : 5)), arrowright: (e) => seek(now() + (e.shiftKey ? 1 : 5)),
-    arrowup: () => changeVolume(sound.volume + 0.05), arrowdown: () => changeVolume(sound.volume - 0.05),
-    home: () => seek(0), end: () => seek(duration), m: mute, f: fullscreen, c: capture, "<": () => changeSpeed(-1), ">": () => changeSpeed(1),
-    "?": () => help.current.togglePopover(),
+  const jump = (seconds) => () => seek(now() + seconds);
+  const actions = {
+    play: toggle, frameBack: () => step(-1), frameForward: () => step(1), back1: jump(-1), forward1: jump(1), back5: jump(-5), forward5: jump(5), back10: jump(-10), forward10: jump(10),
+    toStart: () => seek(0), toEnd: () => seek(duration), louder: () => changeVolume(sound.volume + 0.05), quieter: () => changeVolume(sound.volume - 0.05),
+    mute, slower: () => changeSpeed(-1), faster: () => changeSpeed(1), fullscreen, capture, help: () => help.current.togglePopover(),
   };
-  const once = new Set([" ", "k", "m", "f", "c", "?"]);
+  const once = new Set(["play", "mute", "fullscreen", "capture", "help"]);
   const press = useRef();
   press.current = (e, tabbed) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (e.defaultPrevented || e.isComposing) return;
     const el = e.target;
     if (el.closest?.("textarea, input:not([type=range])")) return;
-    const key = e.key.toLowerCase();
+    const key = keyIn(e);
     const button = el.closest?.("button, a");
-    if (button && key === " " && tabbed && !button.matches("[role=slider]")) return; // reached with Tab: press it
-    const run = /^[0-9]$/.test(key) ? () => seek(duration * key / 10) : Object.hasOwn(keys, key) ? keys[key] : null;
+    if (button && (key === "Space" || key === "Enter") && tabbed) return; // reached with Tab: press it
+    const id = key && [...GROUPS.player.map(([id]) => id), "help"].find((id) => keysOf(id).includes(key));
+    const run = id ? actions[id] : /^[0-9]$/.test(key) ? () => seek(duration * key / 10) : null;
     if (!run) return;
     e.preventDefault();
     wake();
     // Focus left behind by the mouse would show a ring, and releasing Space would press that button.
     if (!tabbed && (button || box.current.contains(el))) el.blur();
-    if (!e.repeat || !once.has(key)) run(e);
+    if (!e.repeat || !once.has(id)) run();
   };
 
   useEffect(() => {
@@ -141,9 +141,9 @@ export function Player({ src, fps, frames, name }) {
       <video ref={video} src={src} loop playsInline onClick={toggle} onDoubleClick={fullscreen}
         onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); paint(); }} onSeeked={seeked} onTimeUpdate={paint} />
       <div className="controls">
-        {button(playing ? "pause" : "play", withKey(playing ? "player.pause" : "player.play", "Space"), toggle)}
-        {button("previous", withKey("player.previous", ","), () => step(-1), { className: "quiet square wide" })}
-        {button("next", withKey("player.next", "."), () => step(1), { className: "quiet square wide" })}
+        {button(playing ? "pause" : "play", hint(playing ? "player.pause" : "player.play", "play"), toggle)}
+        {button("previous", hint("player.previous", "frameBack"), () => step(-1), { className: "quiet square wide" })}
+        {button("next", hint("player.next", "frameForward"), () => step(1), { className: "quiet square wide" })}
         <span className="time"><span ref={time}>0:00.00</span> / {clock(duration)}</span>
         <span className="seek">
           <input ref={bar} type="range" min="0" max="1" step="any" defaultValue="0" aria-label={t("player.position")}
@@ -154,17 +154,15 @@ export function Player({ src, fps, frames, name }) {
             onPointerCancel={() => { resume.current = false; }} />
           <output ref={tip} aria-hidden="true" />
         </span>
-        {button(silent ? "muted" : "volume", withKey(silent ? "player.unmute" : "player.mute", "M"), mute)}
+        {button(silent ? "muted" : "volume", hint(silent ? "player.unmute" : "player.mute", "mute"), mute)}
         <input className="wide volume" type="range" min="0" max="1" step="0.01" value={sound.muted ? 0 : sound.volume} aria-label={t("player.volume")}
           style={{ "--at": sound.muted ? 0 : sound.volume }} onChange={(e) => changeVolume(Number(e.target.value))} />
-        <Select label={t("player.speed")} title={withKey("player.speed", "<　>")} value={speed} onChange={setSpeed} options={SPEEDS.map((s) => [s, t("player.times", { speed: s })])} />
-        {button("camera", withKey("player.capture", "C"), capture)}
-        {button("keys", withKey("player.keys", "?"), undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
-        {button(full ? "shrink" : "expand", withKey(full ? "player.exitFullscreen" : "player.fullscreen", "F"), fullscreen)}
+        <Select label={t("player.speed")} title={hint("player.speed", "slower", "faster")} value={speed} onChange={setSpeed} options={SPEEDS.map((s) => [s, t("player.times", { speed: s })])} />
+        {button("camera", hint("player.capture", "capture"), capture)}
+        {button("keys", hint("player.keys", "help"), undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
+        {button(full ? "shrink" : "expand", hint(full ? "player.exitFullscreen" : "player.fullscreen", "fullscreen"), fullscreen)}
       </div>
-      <dl id="player-keys" className="keys-list" ref={help} popover="auto" aria-label={t("player.keys")}>
-        {[...PLAYER_KEYS, ...APP_KEYS].map(([key, name]) => <div key={key}><dt>{t(name)}</dt><dd>{keyText(key)}</dd></div>)}
-      </dl>
+      <KeyList id="player-keys" ref={help} groups={["player", "app"]} />
     </div>
   );
 }
