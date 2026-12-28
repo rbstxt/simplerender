@@ -1,0 +1,424 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve repo root even when invoked through a symlink (e.g. ~/.local/bin/introcli)
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+ROOT="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage: introcli <scratch-url|id|file.sb3> [options]
+       introcli --stop [--session <name>]
+
+Render Scratch intros to video on this computer, or on a Google Colab GPU with --colab.
+Defaults: 1920x1080 (HD), 60fps, ZSMB motion blur ON, auto main-intro detection,
+virtualized timer & 'days since 2000'.
+
+Options:
+  -o, --out <path>             Output .mp4 path (default: ./<id>_<title>_<res><fps>[_zsmb].mp4)
+  --out-dir <dir>              Output directory when -o is omitted (default: current directory)
+  --720p | --1080p | --4k      Resolution preset (default: --1080p)
+  --width <px> --height <px>   Custom output resolution
+  --fps <n>                    Frame rate (default: 60)
+  --no-blur                    Disable ZSMB motion blur
+  --blur-amount <0..1>         ZSMB strength (default: 0.5)
+  --blur-sensitivity <0..1>    ZSMB sensitivity (default: 0.7)
+  --blur-quality <n>           ZSMB analysis quality (default: 1)
+  --fit <auto|contain|cover|native> Stage scaling (default: auto = always cut top/bottom to fill 16:9)
+  --bg <original|green|#hex>   Stage background replacement (default: original)
+  --sound <name>               Force specific sound track name
+  --start <sec>                Override start time from green flag (seconds)
+  --duration <sec>             Override render duration (seconds)
+  --from-start                 Render from t=0 (green flag) instead of skipping pre-roll
+  --days2000-offset <days>     Virtual start for 'days since 2000' (default: 9496.25)
+  --fast-seek                  Skip sequential VM stepping between shards (faster, stateless only)
+  --no-engine-patch            Disable auto Q_okoko_E 100Hz clock fix
+  --crf <n>                    Video quality CRF/CQ (default: 18)
+  --maxrate <kbps>             Max video bitrate in kbps
+  --scout                      Print the detected main intro as JSON, without rendering
+  --workers <n>                Parallel browser workers (default: 1; auto on Colab)
+  --no-cache                   Re-download .sb3 instead of using ~/.cache/introcli
+  -h, --help                   Show this help
+
+Optional engines (GPL-3.0, downloaded on first use; TurboWarp still detects the intro):
+  --fastwarp, --fw             Render with FastWarp
+  --ttw                        Render with TurboTurboWarp
+
+Google Colab (needs the 'colab' command):
+  --colab                      Render on a Colab GPU instead of this computer
+  --gpus "<list>"              GPU preference order (default: "G4 L4 T4")
+  --session <name>             Session name (default: introcli)
+  --keep                       Keep the session running after exit for fast reuse
+  --stop                       Stop the session and exit
+EOF
+}
+
+SRC=""
+OUT_PATH=""
+OUT_DIR="."
+WIDTH=1920
+HEIGHT=1080
+FPS=60
+BLUR=1
+FIT="auto"
+BG="original"
+WORKERS="${WORKERS:-0}"
+GPUS="${GPUS:-G4 L4 T4}"
+SESSION="${SESSION:-introcli}"
+KEEP="${KEEP:-0}"
+SCOUT_ONLY=0
+NO_CACHE=0
+STOP_ONLY=0
+COLAB=0
+LOCAL=0
+ENGINE=""
+REMOTE_OPTION=0
+RENDER_ARGS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage; exit 0 ;;
+    --ttw|--fastwarp|--fw)
+      NAME="${1#--}"; [ "$NAME" = fw ] && NAME=fastwarp
+      if [ -n "$ENGINE" ] && [ "$ENGINE" != "$NAME" ]; then
+        echo "Error: --ttw and --fastwarp cannot be combined" >&2; exit 2
+      fi
+      ENGINE="$NAME"; shift ;;
+    --colab)
+      COLAB=1; shift ;;
+    --local)
+      LOCAL=1; shift ;;
+    --stop)
+      REMOTE_OPTION=1
+      STOP_ONLY=1; shift ;;
+    -o|--out)
+      OUT_PATH="$2"; shift 2 ;;
+    --out-dir)
+      OUT_DIR="$2"; shift 2 ;;
+    --720p)
+      WIDTH=1280; HEIGHT=720; shift ;;
+    --1080p)
+      WIDTH=1920; HEIGHT=1080; shift ;;
+    --4k)
+      WIDTH=3840; HEIGHT=2160; shift ;;
+    --width)
+      WIDTH="$2"; shift 2 ;;
+    --height)
+      HEIGHT="$2"; shift 2 ;;
+    --fps)
+      FPS="$2"; shift 2 ;;
+    --no-blur)
+      BLUR=0; shift ;;
+    --blur)
+      BLUR=1; shift ;;
+    --fit)
+      FIT="$2"; shift 2 ;;
+    --bg)
+      BG="$2"; shift 2 ;;
+    --workers)
+      WORKERS="$2"; shift 2 ;;
+    --gpus)
+      REMOTE_OPTION=1
+      GPUS="$2"; shift 2 ;;
+    --session)
+      REMOTE_OPTION=1
+      SESSION="$2"; shift 2 ;;
+    --keep)
+      REMOTE_OPTION=1
+      KEEP=1; shift ;;
+    --no-cache)
+      NO_CACHE=1; shift ;;
+    --scout|--scout-only)
+      SCOUT_ONLY=1; shift ;;
+    --blur-amount|--zsmb-amount|--blur-sensitivity|--zsmb-sensitivity|--blur-quality|--zsmb-quality|\
+    --sound|--audio-sound|--start|--duration|--days2000-offset|--seed|--crf|--maxrate|--scout-horizon|--max-tex|--video-codec)
+      RENDER_ARGS+=("$1" "$2"); shift 2 ;;
+    --from-start|--fast-seek|--sequential|--no-engine-patch|--allow-software-gpu)
+      RENDER_ARGS+=("$1"); shift ;;
+    -*)
+      echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)
+      if [ -z "$SRC" ]; then SRC="$1"; shift
+      else echo "Unexpected argument: $1" >&2; exit 2; fi ;;
+  esac
+done
+
+if [ "$LOCAL" = 1 ] && { [ "$COLAB" = 1 ] || [ "$REMOTE_OPTION" = 1 ]; }; then
+  echo "Error: --local cannot be combined with Colab options" >&2
+  exit 2
+fi
+if [ "$REMOTE_OPTION" = 1 ] && [ "$COLAB" = 0 ] && [ "$STOP_ONLY" = 0 ]; then
+  echo "Error: --gpus, --session and --keep need --colab" >&2
+  exit 2
+fi
+
+if [ "$STOP_ONLY" = "1" ]; then
+  command -v colab >/dev/null || { echo "Error: colab CLI not found" >&2; exit 1; }
+  colab stop -s "$SESSION" || true
+  colab sessions || true
+  exit 0
+fi
+
+if [ -z "$SRC" ]; then
+  usage >&2
+  exit 2
+fi
+
+for tool in node ffmpeg python3 zip unzip; do
+  [ "$COLAB" = 1 ] && [ "$tool" != python3 ] && continue
+  command -v "$tool" >/dev/null || { echo "Error: '$tool' is not installed" >&2; exit 1; }
+done
+if [ "$COLAB" = 1 ]; then
+  command -v colab >/dev/null || { echo "Error: colab CLI not found" >&2; exit 1; }
+elif [ ! -d "$ROOT/node_modules/playwright" ] || [ ! -d "$ROOT/node_modules/@turbowarp/scaffolding" ]; then
+  echo "Run: cd '$ROOT' && npm ci && npx playwright install chromium --no-shell" >&2
+  exit 1
+fi
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/introcli"
+mkdir -p "$CACHE_DIR"
+ENGINE_DIR="$CACHE_DIR/engines/$ENGINE"
+[ "$SCOUT_ONLY" = 0 ] || ENGINE=""
+if [ -n "$ENGINE" ]; then
+  bash "$ROOT/engines/$ENGINE/setup.sh" "$ENGINE_DIR"
+fi
+TMP="$(mktemp -d)"
+CREATED_SESSION=0
+
+cleanup() {
+  rm -rf "$TMP"
+  if [ "$CREATED_SESSION" = "1" ] && [ "$KEEP" != "1" ]; then
+    echo "[introcli] Stopping Colab session '$SESSION'..." >&2
+    colab stop -s "$SESSION" || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+# 1. Obtain .sb3 on this computer (Colab IPs don't receive Scratch project_token)
+SB3_FILE=""
+META_FILE=""
+DEFAULT_STEM=""
+
+if [ -f "$SRC" ]; then
+  SB3_FILE="$SRC"
+  DEFAULT_STEM="$(basename "$SRC" .sb3)"
+else
+  PID="$(python3 -c 'import re,sys; m=re.search(r"(?:projects/)?(\d+)", sys.argv[1]); print(m.group(1) if m else "")' "$SRC")"
+  if [ -z "$PID" ]; then
+    echo "Error: Could not parse Scratch project ID or local .sb3 from '$SRC'" >&2
+    exit 2
+  fi
+  SB3_FILE="$CACHE_DIR/${PID}.sb3"
+  META_FILE="$CACHE_DIR/${PID}.meta.json"
+  if [ "$NO_CACHE" = "1" ] || ! python3 -I "$ROOT/scripts/fetch-sb3.py" --check "$SB3_FILE"; then
+    echo "[introcli] Downloading Scratch project $PID..." >&2
+    python3 -I "$ROOT/scripts/fetch-sb3.py" "$PID" "$SB3_FILE" --meta "$META_FILE"
+  else
+    echo "[introcli] Using cached $SB3_FILE (pass --no-cache to re-download)" >&2
+  fi
+  SAFE_TITLE="$(python3 - "$META_FILE" <<'PY' 2>/dev/null || true
+import json, re, sys
+try:
+    t = json.load(open(sys.argv[1])).get("title", "")
+    t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_")[:36]
+    print(t)
+except Exception:
+    pass
+PY
+)"
+  if [ -n "$SAFE_TITLE" ]; then
+    DEFAULT_STEM="${PID}_${SAFE_TITLE}"
+  else
+    DEFAULT_STEM="${PID}"
+  fi
+fi
+
+# Determine output path
+if [ "$SCOUT_ONLY" != "1" ] && [ -z "$OUT_PATH" ]; then
+  RES_TAG="${HEIGHT}p"
+  [ "$WIDTH" = "3840" ] && [ "$HEIGHT" = "2160" ] && RES_TAG="4K"
+  BLUR_TAG=""
+  [ "$BLUR" = "1" ] && BLUR_TAG="_zsmb"
+  mkdir -p "$OUT_DIR"
+  OUT_PATH="${OUT_DIR%/}/${DEFAULT_STEM}_${RES_TAG}${FPS}${BLUR_TAG}.mp4"
+fi
+
+run_local() {
+  [ "$WORKERS" != 0 ] || WORKERS=1
+  local args=(--sb3 "$SB3_FILE" --width "$WIDTH" --height "$HEIGHT" --fps "$FPS"
+    --fit "$FIT" --bg "$BG" --workers "$WORKERS" --stats-out "$TMP/stats.json")
+  if [ "$BLUR" = 0 ]; then args+=(--no-blur); else args+=(--blur); fi
+  if [ "$SCOUT_ONLY" = 1 ]; then args+=(--scout); else args+=(--out "$TMP/out.mp4"); fi
+  if [ -n "$ENGINE" ]; then args+=(--engine "$ENGINE" --engine-dir "$ENGINE_DIR"); fi
+  if [ ${#RENDER_ARGS[@]} -gt 0 ]; then args+=("${RENDER_ARGS[@]}"); fi
+  echo "[introcli] Rendering locally ($WORKERS worker(s))..." >&2
+  node "$ROOT/src/render.js" "${args[@]}" >/dev/null
+}
+
+run_colab() {
+# 2. Remote helpers (long `colab exec` calls can drop, so jobs are detached & polled)
+remote() {
+  {
+    echo 'import subprocess'
+    printf 'r = subprocess.run(["bash", "-c", r"""%s"""], capture_output=True, text=True)\n' "$1"
+    echo 'print(r.stdout[-5000:], r.stderr[-1500:])'
+  } > "$TMP/exec.py"
+  colab exec -s "$SESSION" --timeout 90 -f "$TMP/exec.py"
+}
+
+wait_job() {
+  local log_file="$1"
+  local out misses=0 last_lines=""
+  while true; do
+    if out="$(remote "for i in \$(seq 8); do grep -q '^JOB_' $log_file && break; sleep 4; done; grep -v 'xattr' $log_file | tail -n 6 | cut -c1-260")"; then
+      misses=0
+      if [ "$out" != "$last_lines" ]; then
+        echo "$out" | grep -v '^ *$' || true
+        last_lines="$out"
+      fi
+      if grep -q 'JOB_OK' <<< "$out"; then return 0; fi
+      if grep -q 'JOB_FAIL' <<< "$out"; then
+        echo "--- Remote error log ($log_file) ---" >&2
+        remote "tail -n 60 $log_file" >&2
+        return 1
+      fi
+    else
+      misses=$((misses + 1))
+      [ "$misses" -lt 6 ] || { echo "[introcli] Lost connection to Colab session '$SESSION'" >&2; return 1; }
+      sleep 5
+    fi
+  done
+}
+
+# 3. Provision or reuse Colab GPU session
+if ! grep -qF "[$SESSION]" <<< "$(colab sessions 2>&1)"; then
+  echo "[introcli] Starting Colab GPU session '$SESSION' (trying: $GPUS)..." >&2
+  for gpu in $GPUS; do
+    colab new -s "$SESSION" --gpu "$gpu" || true
+    if grep -qF "[$SESSION]" <<< "$(colab sessions 2>&1)"; then
+      CREATED_SESSION=1
+      break
+    fi
+  done
+  if ! grep -qF "[$SESSION]" <<< "$(colab sessions 2>&1)"; then
+    echo "[introcli] Error: No Colab GPU available (tried: $GPUS)" >&2
+    echo "[introcli] Active Colab sessions:" >&2
+    colab sessions >&2 || true
+    echo "[introcli] Tip: pass --session <existing-name> to reuse an active GPU session, or stop one with 'colab stop -s <name>'." >&2
+    exit 1
+  fi
+else
+  echo "[introcli] Reusing active Colab session '$SESSION' (will leave it running on exit)" >&2
+fi
+
+# 4. Package renderer source and build remote boot + run scripts
+REMOTE_DIR="/content/introcli"
+PACKAGE_FILES=(-C "$ROOT" package.json src)
+if [ -n "$ENGINE" ]; then
+  PACKAGE_FILES+=("engines/$ENGINE/adapter.js" -C "$CACHE_DIR/engines" "$ENGINE/web" "$ENGINE/dist")
+fi
+COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.DS_Store -czf "$TMP/src.tgz" "${PACKAGE_FILES[@]}"
+
+cat > "$TMP/boot.sh" <<'BOOT'
+set -e
+trap '[ $? = 0 ] && echo JOB_OK || echo JOB_FAIL' EXIT
+if [ -d /usr/lib64-nvidia ]; then
+  echo /usr/lib64-nvidia > /etc/ld.so.conf.d/00-colab-nvidia.conf
+  mkdir -p /usr/share/glvnd/egl_vendor.d /usr/share/vulkan/icd.d
+  echo '{"file_format_version":"1.0.0","ICD":{"library_path":"/usr/lib64-nvidia/libEGL_nvidia.so.0"}}' > /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+  echo '{"file_format_version":"1.0.0","ICD":{"library_path":"/usr/lib64-nvidia/libGLX_nvidia.so.0","api_version":"1.3.289"}}' > /usr/share/vulkan/icd.d/nvidia_icd.json
+  ldconfig 2>/dev/null || true
+fi
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+mkdir -p /content/introcli && cd /content/introcli
+rm -rf src && tar xzf /content/introcli/src.tgz
+if [ ! -f .ready ]; then
+  npm install --no-audit --no-fund --omit=dev
+  DEBIAN_FRONTEND=noninteractive npx playwright install-deps chromium > /dev/null
+  npx playwright install chromium > /dev/null
+  touch .ready
+fi
+BOOT
+
+{
+  echo 'set -e'
+  echo 'trap '\''[ $? = 0 ] && echo JOB_OK || echo JOB_FAIL'\'' EXIT'
+  echo 'cd /content/introcli && rm -f /content/introcli/out.mp4 /content/introcli/stats.json'
+  if [ "$WORKERS" = "0" ]; then
+    echo 'GPU_MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -n1 | tr -d " ")'
+    if [ "$HEIGHT" -ge 2160 ]; then
+      echo 'AUTO_WORKERS=2; [ "${GPU_MEM:-0}" -ge 20000 ] && AUTO_WORKERS=4'
+    else
+      echo 'AUTO_WORKERS=3; [ "${GPU_MEM:-0}" -ge 20000 ] && AUTO_WORKERS=4'
+    fi
+  else
+    printf 'AUTO_WORKERS=%q\n' "$WORKERS"
+  fi
+  printf 'node src/render.js --sb3 /content/introcli/project.sb3 --gpu-backend egl --width %q --height %q --fps %q --fit %q --bg %q --workers "$AUTO_WORKERS" --stats-out /content/introcli/stats.json' \
+    "$WIDTH" "$HEIGHT" "$FPS" "$FIT" "$BG"
+  if [ "$BLUR" = "1" ]; then
+    printf ' --blur'
+  else
+    printf ' --no-blur'
+  fi
+  if [ "$SCOUT_ONLY" = "1" ]; then
+    printf ' --scout'
+  else
+    printf ' --out /content/introcli/out.mp4'
+  fi
+  if [ -n "$ENGINE" ]; then
+    printf ' --engine %q --engine-dir %q' "$ENGINE" "$REMOTE_DIR/$ENGINE"
+  fi
+  if [ ${#RENDER_ARGS[@]} -gt 0 ]; then
+    printf ' %q' "${RENDER_ARGS[@]}"
+  fi
+  echo ''
+} > "$TMP/run.sh"
+
+# 5. Upload files and execute boot + render on Colab
+echo "[introcli] Uploading renderer and project.sb3 to Colab ($REMOTE_DIR)..." >&2
+remote "mkdir -p $REMOTE_DIR" >/dev/null
+colab upload -s "$SESSION" "$TMP/src.tgz" "$REMOTE_DIR/src.tgz" | tail -n 1
+colab upload -s "$SESSION" "$SB3_FILE" "$REMOTE_DIR/project.sb3" | tail -n 1
+colab upload -s "$SESSION" "$TMP/boot.sh" "$REMOTE_DIR/boot.sh" | tail -n 1
+colab upload -s "$SESSION" "$TMP/run.sh" "$REMOTE_DIR/run.sh" | tail -n 1
+
+for job in boot run; do
+  echo "[introcli] Running $job on Colab..." >&2
+  remote "rm -f $REMOTE_DIR/$job.log; (setsid nohup bash $REMOTE_DIR/$job.sh > $REMOTE_DIR/$job.log 2>&1 < /dev/null &); echo started $job" >/dev/null
+  wait_job "$REMOTE_DIR/$job.log"
+done
+
+# 6. Download results
+colab download -s "$SESSION" "$REMOTE_DIR/stats.json" "$TMP/stats.json" | tail -n 1
+
+if [ "$SCOUT_ONLY" != 1 ]; then
+  colab download -s "$SESSION" "$REMOTE_DIR/out.mp4" "$TMP/out.mp4" | tail -n 1
+fi
+}
+
+if [ "$COLAB" = 1 ]; then run_colab; else run_local; fi
+
+if [ "$SCOUT_ONLY" = "1" ]; then
+  cat "$TMP/stats.json"
+  exit 0
+fi
+
+mkdir -p "$(dirname "$OUT_PATH")"
+
+if command -v ffprobe >/dev/null 2>&1; then
+  ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames,duration -of compact "$TMP/out.mp4"
+fi
+
+mv "$TMP/out.mp4" "$OUT_PATH"
+STATS_OUT="${OUT_PATH%.mp4}.stats.json"
+mv "$TMP/stats.json" "$STATS_OUT"
+
+echo "[introcli] Saved: $OUT_PATH"
+echo "[introcli] Stats: $STATS_OUT"

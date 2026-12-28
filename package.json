@@ -1,0 +1,25 @@
+{
+  "name": "introcli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Render Scratch intros to 1080p60 video with motion blur",
+  "repository": "github:rbstxt/introcli",
+  "bin": {
+    "introcli": "bin/introcli"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@turbowarp/scaffolding": "^0.4.0",
+    "playwright": "1.66.1"
+  },
+  "overrides": {
+    "@turbowarp/types": "0.0.15"
+  }
+}

@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+test("fetch-sb3 --check rejects an .sb3 with missing assets", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb3-"));
+  try {
+    const asset = `${"a".repeat(32)}.svg`;
+    fs.writeFileSync(path.join(dir, "project.json"), JSON.stringify({ targets: [{ costumes: [{ md5ext: asset }], sounds: [] }] }));
+    fs.writeFileSync(path.join(dir, asset), "<svg/>");
+    const check = (...files) => {
+      const out = path.join(dir, `${files.length}.sb3`);
+      execFileSync("zip", ["-q", out, ...files], { cwd: dir });
+      return spawnSync("python3", ["-I", "scripts/fetch-sb3.py", "--check", out]).status;
+    };
+    assert.equal(check("project.json"), 1);
+    assert.equal(check("project.json", asset), 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
