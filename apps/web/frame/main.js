@@ -184,7 +184,8 @@ async function render(job) {
     const fileOf = ({ target, sound: at }) => job.sounds[target]?.sounds[at];
     let lost = 0;
     await sound.add(await mixSounds(heard, {
-      start: first / fps, duration: total / fps,
+      start: first / fps, duration: total / fps, mode: job.soundMode,
+      isSong: (voice) => job.sounds[voice.target]?.name === job.song.sprite && fileOf(voice)?.name === job.song.sound,
       load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file)),
       onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
     }));

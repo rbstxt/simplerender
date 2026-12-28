@@ -1,6 +1,7 @@
 /** The job list and the loop that works through it, one render at a time. */
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { outputLayout } from "@simplerender/core/project.js";
+import { soundMode } from "@simplerender/core/sound.js";
 import { UserError, downloadProject, openProject, prepareProject } from "./project.js";
 
 /** In the order to try them: fastest first, most faithful last. */
@@ -9,11 +10,12 @@ export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
 export const CROPS = { auto: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
+export const SOUNDS = { auto: "自動", song: "選んだ曲だけ", range: "大部分が範囲に入る音", all: "範囲で鳴る音すべて" };
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
   "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original" };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto" };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
 let state = { jobs: [], selected: null, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
@@ -158,6 +160,7 @@ async function runJob(id, signal) {
     update(id, { status: "rendering", progress: 0, speed: 0, activeEngine: engine });
     const result = await runFrame({
       ...base, type: "render", blur: settings.blur, start: plan.startSec, duration: plan.durationSec,
+      soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound },
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
     }, ({ done, total, fps: speed, software, lostSounds }) => {
       if (lostSounds) update(id, { notice: `${missing}音を${lostSounds}個読み込めなかったため、その音は入っていません。` });

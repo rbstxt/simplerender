@@ -38,6 +38,7 @@ simplerender 1285592106 --scout               # 本編の判定結果だけ表�
 | `--fit <auto\|contain\|cover\|native>` | `auto` | 画角。`auto` はステージの上下を切って16:9にする。`contain` は全体を残す |
 | `--bg <original\|green\|#hex>` | `original` | ステージの背景色を差し替える |
 | `--sound <name>` / `--start <sec>` / `--duration <sec>` | 自動判定 | 音、開始位置、長さを手動で決める |
+| `--sounds <auto\|song\|range\|all>` | `auto` | 動画に入れる音。`song` は選んだ曲だけ、`range` は大部分が範囲に入る音、`all` は範囲で鳴る音すべて。`auto` は `song` と同じで、開始位置か長さを決めたときは `range` |
 | `--from-start` | オフ | 緑の旗から前置きごと書き出す |
 | `--days2000-offset <days>` | `9496.25` | 「2000年からの日数」の開始値（既定は 2025-12-31 06:00 UTC） |
 | `--workers <n>` | `1` | 並列数。速くなるがメモリを使う |

@@ -47,12 +47,24 @@ export function belongsTo(sound, start, end) {
   return inside > 0 && (inside >= (sound.end - sound.start) / 2 || inside >= (end - start) / 4);
 }
 
-/** Everything that belongs to the range, as heard in the project. `load` returns the AudioBuffer of a voice's sound. */
-export async function mixSounds(events, { start, duration, load, onLost }) {
+/** `auto` is the song the range was made from, until somebody sets the range by hand (`plan.ranged`). */
+export function soundMode(setting, plan) {
+  if (!plan.sound && setting !== "all") return "range";
+  return setting === "auto" ? (plan.ranged ? "range" : "song") : setting;
+}
+
+/** Whether a sound goes into the video. Modes: `song` (only the chosen one), `range` (see belongsTo), `all`. */
+export function isWanted(mode, sound, isSong, start, end) {
+  if (mode === "range") return belongsTo(sound, start, end);
+  return sound.end > start && sound.start < end && (mode === "all" || isSong);
+}
+
+/** The wanted sounds of a range, as heard in the project. `isSong` tells the chosen song's voices. `load` returns the AudioBuffer of a voice's sound. */
+export async function mixSounds(events, { start, duration, mode, isSong, load, onLost }) {
   const context = new OfflineAudioContext(2, Math.max(1, Math.round(duration * RATE)), RATE);
   const buffers = new Map();
   for (const voice of voicesOf(events)) {
-    if (voice.end <= start || voice.start >= start + duration) continue;
+    if (voice.end <= start || voice.start >= start + duration || (mode === "song" && !isSong(voice))) continue;
     const key = `${voice.target}:${voice.sound}`;
     if (!buffers.has(key)) {
       buffers.set(key, await load(voice).catch((error) => { console.warn(error); onLost(voice); return null; }));
@@ -61,7 +73,7 @@ export async function mixSounds(events, { start, duration, load, onLost }) {
     if (!buffer) continue;
     const last = voice.states.at(-1);
     const over = last.at + (buffer.duration - positionAt(voice, last.at).position) / last.rate;
-    if (!belongsTo({ start: voice.start, end: Math.min(voice.end, over) }, start, start + duration)) continue;
+    if (!isWanted(mode, { start: voice.start, end: Math.min(voice.end, over) }, isSong(voice), start, start + duration)) continue;
     const from = Math.max(voice.start, start);
     const { position, state } = positionAt(voice, from);
     if (position >= buffer.duration) continue;

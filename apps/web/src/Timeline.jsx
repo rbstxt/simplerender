@@ -1,4 +1,4 @@
-import { belongsTo } from "@simplerender/core/sound.js";
+import { isWanted, soundMode } from "@simplerender/core/sound.js";
 import { useRef } from "react";
 import { changePlan, resetPlan } from "./runner.js";
 
@@ -17,12 +17,14 @@ function plays({ events, simulatedSec }) {
 
 export function Timeline({ job, disabled }) {
   const track = useRef();
-  const { scout, plan, settings: { fps } } = job;
+  const { scout, plan, settings } = job;
+  const { fps } = settings;
   const sounds = plays(scout);
   const lanes = [...new Set(sounds.map((s) => `${s.sprite}\0${s.sound}`))];
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
-  const inRange = (s) => belongsTo(s, from, to);
-  const songs = [...new Set(sounds.filter(inRange).map((s) => s.sound))];
+  const mode = soundMode(settings.sounds, plan);
+  const used = (s) => isWanted(mode, s, s.sprite === plan.sprite && s.sound === plan.sound, from, to);
+  const songs = [...new Set(sounds.filter(used).map((s) => s.sound))];
   const length = Math.max(scout.simulatedSec, to, 1);
   const x = (s) => `${(s / length) * 100}%`;
 
@@ -30,9 +32,9 @@ export function Timeline({ job, disabled }) {
     const t = Math.round(seconds * fps) / fps;
     if (edge === "start") {
       const startSec = Math.max(0, Math.min(t, to - 0.5));
-      changePlan(job.id, { startSec, durationSec: to - startSec });
+      changePlan(job.id, { startSec, durationSec: to - startSec, ranged: true });
     } else {
-      changePlan(job.id, { durationSec: Math.max(0.5, Math.min(t, 600) - from) });
+      changePlan(job.id, { durationSec: Math.max(0.5, Math.min(t, 600) - from), ranged: true });
     }
   };
   const handle = (edge, value, label) => (
@@ -50,7 +52,7 @@ export function Timeline({ job, disabled }) {
       }} />
   );
   const choose = (s) => changePlan(job.id, {
-    sprite: s.sprite, sound: s.sound, audioPath: scout.files[`${s.sprite}\0${s.sound}`], soundStartSec: s.start, startSec: s.start, durationSec: s.end - s.start,
+    sprite: s.sprite, sound: s.sound, audioPath: scout.files[`${s.sprite}\0${s.sound}`], soundStartSec: s.start, startSec: s.start, durationSec: s.end - s.start, ranged: false,
   });
 
   return (
@@ -58,7 +60,7 @@ export function Timeline({ job, disabled }) {
       <div className="track" ref={track} style={{ "--lanes": Math.max(1, lanes.length) }}>
         {sounds.map((s) => (
           <button key={`${s.tMs}${s.sprite}${s.sound}`} className="sound" disabled={disabled}
-            data-used={inRange(s)}
+            data-used={used(s)}
             style={{ left: x(s.start), width: x(s.shown - s.start), "--lane": lanes.indexOf(`${s.sprite}\0${s.sound}`) }}
             title={`${s.sound}（${s.sprite}）を書き出す`} onClick={() => choose(s)}>
             <span>{s.sound}</span>

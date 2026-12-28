@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { belongsTo, positionAt, voicesOf } from "../src/sound.js";
+import { belongsTo, isWanted, positionAt, soundMode, voicesOf } from "../src/sound.js";
 
 test("every sound that played is kept, with restarts, stops and changes", () => {
   const a = {}, b = {};
@@ -26,4 +26,17 @@ test("a song that only reaches into the range is left out", () => {
   assert.equal(belongsTo({ start: 0, end: 180 }, 60, 70), true); // a short range within a long song
   assert.equal(belongsTo({ start: 15, end: 15.3 }, 13.1, 26.2), true); // a short effect
   assert.equal(belongsTo({ start: 0, end: 10 }, 13.1, 26.2), false);
+});
+
+test("only the chosen song plays until the range is set by hand", () => {
+  assert.equal(soundMode("auto", { sound: "a" }), "song");
+  assert.equal(soundMode("auto", { sound: "a", ranged: true }), "range");
+  assert.equal(soundMode("song", { sound: "a", ranged: true }), "song");
+  assert.equal(soundMode("song", { sound: null }), "range");
+  assert.equal(soundMode("all", { sound: null }), "all");
+  const behind = { start: 0, end: 23 }, tail = { start: 0, end: 5 }, before = { start: 0, end: 3 };
+  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, behind, false, 4, 21.6)), [false, true, true]);
+  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, tail, false, 4, 21.6)), [false, false, true]);
+  assert.equal(isWanted("song", { start: 4, end: 21.6 }, true, 4, 21.6), true);
+  assert.equal(isWanted("all", before, false, 4, 21.6), false);
 });

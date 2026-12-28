@@ -558,13 +558,14 @@
     }
 
     /** Mixes what was heard and keeps it as 16-bit stereo. `files`: URL of each sound by sprite and number. */
-    window.__mixSound = async function ({ heard, start, duration, files }) {
+    window.__mixSound = async function ({ heard, start, duration, mode, song, files }) {
       const { RATE, mixSounds, voicesOf } = await import("/__scratch/sound.js");
       const inRange = voicesOf(heard).filter((v) => v.end > start && v.start < start + duration);
       const lost = new Set();
       if (!inRange.length) return { samples: 0, lost: [] };
       const mix = await mixSounds(heard, {
-        start, duration, onLost: (v) => lost.add(files[v.target]?.[v.sound]?.name ?? "?"),
+        start, duration, mode, isSong: (v) => gConfig.targetNames[v.target] === song.sprite && files[v.target]?.[v.sound]?.name === song.sound,
+        onLost: (v) => lost.add(files[v.target]?.[v.sound]?.name ?? "?"),
         load: async (v) => {
           const response = await fetch(files[v.target][v.sound].url);
           if (!response.ok) throw new Error(await response.text());

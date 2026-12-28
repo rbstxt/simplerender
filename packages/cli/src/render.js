@@ -24,6 +24,7 @@ import { startFfmpegVideoPipe, concatSegmentsWithAudio, decodeToWav, probeDecode
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { autoPatchEngineClock, inspectProjectFeatures, outputLayout, readTwConfig, resolveBgColor, solidBackdropSvg } from "@simplerender/core/project.js";
 import { readScaffoldingWithVirtualClock, DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/virtual-clock.js";
+import { soundMode } from "@simplerender/core/sound.js";
 import { attachFrameSocket } from "./ws-frames.js";
 import { buildZsmbBrowserBundle } from "./zsmb-browser.js";
 
@@ -50,6 +51,7 @@ function parseArgs(argv) {
     sequential: true,
     noEnginePatch: false,
     sound: null,
+    sounds: "auto",
     startSec: null,
     durationSec: null,
     fromStart: false,
@@ -104,6 +106,10 @@ function parseArgs(argv) {
     else if (a === "--sequential") opts.sequential = true;
     else if (a === "--no-engine-patch") opts.noEnginePatch = true;
     else if (a === "--sound" || a === "--audio-sound") opts.sound = next();
+    else if (a === "--sounds") {
+      opts.sounds = next();
+      if (!["auto", "song", "range", "all"].includes(opts.sounds)) throw new Error(`--sounds must be auto, song, range, or all; got ${opts.sounds}`);
+    }
     else if (a === "--start") opts.startSec = Number(next());
     else if (a === "--duration") opts.durationSec = Number(next());
     else if (a === "--from-start") opts.fromStart = true;
@@ -535,7 +541,9 @@ export async function renderScratchProject(opts) {
     const mixSound = async (page, heard) => {
       const files = meta.sounds.map((list) => list.map(({ name, file }) => ({ name, url: `/__scratch/sounds/${encodeURIComponent(file)}` })));
       const { rate, samples, lost } = await page.evaluate((p) => window.__mixSound(p),
-        { heard, start: startStep / opts.fps, duration: totalFrames / opts.fps, files });
+        { heard, start: startStep / opts.fps, duration: totalFrames / opts.fps, files,
+          mode: soundMode(opts.sounds, { ...plan, ranged: opts.startSec != null || opts.durationSec != null || opts.fromStart }),
+          song: { sprite: plan.sprite, sound: plan.sound } });
       if (lost.length) console.error(`[simplerender] WARNING: these sounds could not be read and are missing: ${lost.join(", ")}`);
       if (!samples) return null;
       const parts = [];
