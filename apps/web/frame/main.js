@@ -30,11 +30,11 @@ const breathe = (() => {
 })();
 
 /** Shows the page that a slow load is alive. A frame that crashed or hangs falls silent. */
-async function loadEngine(job, onSound) {
+async function loadEngine(job, ...hooks) {
   const started = performance.now();
   const beat = setInterval(() => { if (performance.now() - started < LOAD_MS) job.progress({ loading: true }); }, 1000);
   try {
-    return await openEngine(job, onSound);
+    return await openEngine(job, ...hooks);
   } finally {
     clearInterval(beat);
   }
@@ -50,7 +50,7 @@ async function gpuIdle(gl) {
   gl.deleteSync(sync);
 }
 
-async function openEngine(job, onSound) {
+async function openEngine(job, onSound, onPenClear) {
   let ms = 0;
   const config = {
     ...job.config,
@@ -59,6 +59,7 @@ async function openEngine(job, onSound) {
     maxTextureDimension: 6144,
     projectUrl: URL.createObjectURL(new Blob([job.sb3])),
     onSound: (e) => onSound(e, ms),
+    onPenClear: () => onPenClear?.(ms),
   };
   if (job.svgUpscale) {
     Object.assign(config, { matrixOf, uploadTexture, svgDetail: createSvgDetail({
@@ -102,13 +103,13 @@ async function openEngine(job, onSound) {
 }
 
 async function scout(job) {
-  const events = [];
+  const events = [], penClears = [];
   const engine = await loadEngine(job, (e, tMs) => {
     if (e.stop) return e.sound === undefined && events.push({ tMs, stop: true });
     const target = job.sounds[e.target];
     const sound = target?.sounds[e.sound];
     if (sound) events.push({ tMs, sprite: target.name, sound: sound.name, durSec: sound.duration });
-  });
+  }, (tMs) => { if (penClears.at(-1) !== tMs) penClears.push(tMs); });
   const { fps } = job.config;
   const started = performance.now();
   let step = 0;
@@ -123,7 +124,7 @@ async function scout(job) {
     if (again && engine.time() >= again.tMs + 1000) break;
     if (music.length && wallMs > SCOUT_FOUND_WALL_MS) break;
   }
-  return { events, simulatedSec: step / fps, wallMs: performance.now() - started };
+  return { events, penClears, simulatedSec: step / fps, wallMs: performance.now() - started };
 }
 
 async function openOutput(canvas, job) {
@@ -174,16 +175,17 @@ async function render(job) {
     captured = frame;
   };
   const started = performance.now();
-  let last = 0;
+  let last = 0, drawing; // when the first frame was there
   for (let i = 0; i < total; i++) {
     await capture(i);
+    drawing ??= performance.now();
     if (i === 0 && job.blur) await capture(1); // the first frame takes its motion from the second
     post.draw(i & 1);
     await picture.add(i / fps, 1 / fps); // waits while the encoder is full
     const now = performance.now();
     if (now - last > 50 || i + 1 === total) {
       last = now;
-      job.progress({ done: i + 1, total, fps: (i + 1) / (now - started) * 1000 });
+      job.progress({ done: i + 1, total, fps: (i + 1) / (now - drawing) * 1000 });
       await breathe();
     }
   }

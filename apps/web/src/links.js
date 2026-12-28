@@ -11,6 +11,9 @@ const LINK = new RegExp([
   NUMBER,
 ].join("|"), "g");
 
+/** A line of nothing but @names. In a sentence they are rather credits. */
+const NAMES = /^\s*(?:[@＠][\w-]+[\s,、]*)+$/;
+
 const amount = (text, max) => { const n = Number(text); return text && n >= 0 ? Math.min(n, max) : undefined; };
 
 /**
@@ -70,14 +73,15 @@ export function projectAt(address) {
 }
 
 /**
- * Finds every project, user and studio in pasted text: links, or bare numbers of projects.
+ * Finds every project, user and studio in pasted text: links, bare numbers of projects, or @names of users.
  * `unread`: the first line that looks like a link but is none of these, counted from 1.
  */
 export function readLinks(text) {
   const projects = new Map(), lists = new Map();
   let unread = null;
   text.split("\n").forEach((line, i) => {
-    let found = false;
+    let found = NAMES.test(line);
+    if (found) for (const [id] of line.matchAll(/[\w-]+/g)) lists.set(`users/${id.toLowerCase()}`, { kind: "users", id });
     for (const { groups } of line.matchAll(LINK)) {
       const { share, scratch, user, studio, player, number } = groups, pid = share ?? scratch ?? number;
       const list = user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : null;

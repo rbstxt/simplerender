@@ -194,6 +194,35 @@ function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
   };
 }
 
+/**
+ * `config.skipPen`: draws nothing with the pen: finding the main intro needs no picture, unless scripts look at its pixels.
+ * `config.penFrom`: draws nothing before this time, when the pen was wiped for the last time before the video.
+ * `config.onPenClear` is told whenever it is wiped.
+ */
+function skipPen(player, config, time, forgetPen) {
+  const {renderer} = player, {penLines, penStamps, penClear, penAgain, penSettle} = renderer;
+  let skipping = config.skipPen || config.penFrom > 0;
+  Object.assign(renderer, {
+    penLines(...args) { if (!skipping) penLines.apply(this, args); },
+    penStamps(...args) { if (!skipping) penStamps.apply(this, args); },
+    penSettle() { if (!skipping) penSettle.call(this); },
+    penAgain(times) { return skipping ? 1 : penAgain.call(this, times); },
+    penClear() {
+      config.onPenClear?.();
+      if (!skipping) penClear.call(this);
+    },
+  });
+  if (!skipping || config.skipPen) return;
+  const {step} = player;
+  player.step = () => {
+    if (skipping && time() >= config.penFrom) {
+      skipping = false;
+      forgetPen();
+    }
+    step.call(player);
+  };
+}
+
 export async function load(config, time) {
   const [module, files] = await Promise.all([
     WebAssembly.compileStreaming(fetch(new URL("./dist/ttw.wasm", import.meta.url))),
@@ -233,8 +262,6 @@ export async function load(config, time) {
         return [d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate(), d.getUTCDay()+1,
           d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()][k];
       },
-      // Finding the main intro needs no picture, unless scripts look at its pixels.
-      ...(config.skipPen && {js_pen_lines() {}, js_pen_stamps() {}, js_pen_clear() {}, js_pen_again: () => 1, js_pen_settle() {}}),
       js_sound(cmd, voice, volume, pitch, pan) { config.onSound?.(cmd ? {voice, volume, pitch, pan} : {stop: true}); },
       js_play(id, target, volume, pitch, pan) {
         if (config.onSound) report(id, target, volume, pitch, pan);
@@ -243,10 +270,17 @@ export async function load(config, time) {
     },
   });
   limitStamps(player.renderer);
+  // The engine skips pen drawings that repeat. A new size, but not the same one, makes it draw them again.
+  const forgetPen = () => {
+    const {penW, penH} = player.renderer;
+    player.rt.pen_resize(penW + 1, penH);
+    player.rt.pen_resize(penW, penH);
+  };
   if (config.svgDetail) {
-    const tick = sharpen(player.renderer, () => player.rt.pen_resize(player.renderer.penW, player.renderer.penH), config), step = player.step.bind(player);
+    const tick = sharpen(player.renderer, forgetPen, config), step = player.step.bind(player);
     player.step = () => { tick(); step(); };
   }
+  skipPen(player, config, time, forgetPen);
   if (config.username) player.rt.set_username(...player.core.send(config.username));
   player.rt.seed(config.randomSeed >>> 0, 2, 3, 4);
   const draw = player.draw.bind(player);

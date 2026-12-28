@@ -17,7 +17,7 @@ function statusText(job) {
     case "queued": return "順番待ち";
     case "loading": return `素材を取得中 ${Math.round(job.progress * 100)}%`;
     case "scouting": return !job.progress ? "作品を読み込んでいます" : `本編を探しています（${job.progress.toFixed(0)}秒まで確認）`;
-    case "rendering": return `描画中 ${Math.round(job.progress * 100)}%`;
+    case "rendering": return job.before ? `本編の手前を再生中（${job.before.toFixed(0)}秒 / ${job.plan.startSec.toFixed(0)}秒）` : `描画中 ${Math.round(job.progress * 100)}%`;
     case "stopped": return "中止しました";
     case "error": return "失敗";
     default: return `${run.ENGINES[job.result.engine]}、${run.SIZES[job.result.height] ?? job.result.height} ${job.result.settings.fps}fps`;
@@ -47,7 +47,7 @@ function Home({ settings, add }) {
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="composer url">
           <textarea rows={Math.min(12, lines)} inputMode="url" enterKeyHint="go" autoFocus autoComplete="off" spellCheck="false" value={text}
-            aria-label="作品、ユーザー、スタジオのURL" aria-invalid={Boolean(problem)} aria-describedby="hint" placeholder="https://scratch.mit.edu/projects/…"
+            aria-label="作品、ユーザー、スタジオのURLか@ユーザー名" aria-invalid={Boolean(problem)} aria-describedby="hint" placeholder="https://scratch.mit.edu/projects/…"
             onChange={(e) => { setText(e.target.value); setProblem(null); }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) submit(); } }} />
           {projects.length > 1 && <span className="count">{projects.length}作品</span>}
@@ -61,13 +61,15 @@ function Home({ settings, add }) {
         </div>
       </form>
       {problem ? <p id="hint" className="hint bad" role="alert">{problem}</p>
-        : <p id="hint" className="hint">Shift+Enterで改行して、まとめて追加できます。ユーザーやスタジオのリンクからは作品を選べます。</p>}
+        : <p id="hint" className="hint">Shift+Enterで改行して、まとめて追加できます。ユーザー（@名前）やスタジオのリンクからは作品を選べます。</p>}
     </div>
   );
 }
 
 const fileName = (job) => job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro";
 const same = (a, b) => a && b && Object.keys(a).every((k) => a[k] === b[k]);
+
+const megabytes = (bytes) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)}MB`;
 
 function JobBar({ job }) {
   const busy = BUSY.includes(job.status);
@@ -86,7 +88,7 @@ function JobBar({ job }) {
               {next && <span className="advice">{used.engine === "ttw" ? "描画がおかしいときは" : "それでも安定しないときは"}
                 <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{run.ENGINES[next]}で描き直す</button> <Key>E</Key></span>}
               {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{used ? "描き直す" : "描画する"}<Key>R</Key></button>}
-              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存<Key>S</Key></a>}
+              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存・{megabytes(used.size)}<Key>S</Key></a>}
             </>}
       </div>
     </section>
@@ -124,10 +126,11 @@ function Stage({ job }) {
 }
 
 function summary(job) {
+  if (job.status === "rendering" && job.before) return "";
   if (job.status === "rendering") return `${run.ENGINES[job.activeEngine]}で描画中、${Math.round(job.speed || 0)}fps`;
   if (job.status !== "done") return "";
   const r = job.result;
-  return `${run.ENGINES[r.engine]}で${r.frames}フレームを${r.seconds.toFixed(1)}秒で描画（${Math.round(r.fps)}fps）、${(r.size / 1e6).toFixed(1)}MB`;
+  return `${run.ENGINES[r.engine]}で${r.frames}フレームを${r.seconds.toFixed(1)}秒で描画（${Math.round(r.fps)}fps）`;
 }
 
 export function App() {

@@ -431,7 +431,9 @@ export async function renderScratchProject(opts) {
     const startMs = Math.round(plan.startSec * 1000);
     const startStep = Math.round(startMs * opts.fps / 1000);
     const resumeDrawingStep = clearSteps.findLast(step => step <= startStep) ?? 0;
-    const renderInit = { ...baseInit, startMs, resumeDrawingStep, engine: opts.engine,
+    // Another engine may wipe the pen some steps apart from the one that was watched.
+    const penFrom = Math.max(0, resumeDrawingStep - 5) * 1000 / opts.fps;
+    const renderInit = { ...baseInit, startMs, resumeDrawingStep, penFrom, engine: opts.engine,
       outWidth, outHeight, svgUpscale: opts.svgUpscale, readsColors: meta.features.readsColors,
       twconfig: meta.twconfig, days2000Offset: opts.days2000Offset };
     if (opts.engine) console.error(`[simplerender] rendering with ${opts.engine}`);

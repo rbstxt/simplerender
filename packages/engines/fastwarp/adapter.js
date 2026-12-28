@@ -173,8 +173,16 @@ export async function load(config, time) {
   const tick = config.svgDetail && sharpen(renderer, config.svgDetail, config.uploadTexture);
   // Steps only bring the pen up to date; sprites are drawn once, for the frames that are captured.
   runtime.deferDraw = true;
-  // Finding the main intro needs no picture, unless scripts look at its pixels.
-  if (config.skipPen) renderer.flushPen = () => true;
+  // `skipPen`: finding the main intro needs no picture, unless scripts look at its pixels.
+  // `penFrom`: nor does what is drawn before the pen is wiped for the last time before the video.
+  let skipping = config.skipPen || config.penFrom > 0;
+  if (skipping || config.onPenClear) {
+    const {flushPen} = renderer;
+    renderer.flushPen = function (memory, commands) {
+      if (this._memoryViews(memory).i32[(commands >>> 2) + 9]) config.onPenClear?.();
+      return skipping || flushPen.call(this, memory, commands);
+    };
+  }
   virtualizeDate(now);
 
   const player = {
@@ -183,6 +191,10 @@ export async function load(config, time) {
     step() {
       stepStart = performance.now();
       tick?.();
+      if (skipping && !config.skipPen && time() >= config.penFrom) {
+        skipping = false;
+        renderer.penLost = true;
+      }
       runtime.step();
       if (runtime.errors.length) this.error = new Error(`FastWarp script error: ${runtime.errors[0]}`);
     },

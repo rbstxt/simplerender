@@ -177,15 +177,19 @@ async function runJob(id, signal) {
       update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
     }
     const { plan } = find(id);
-    update(id, { status: "rendering", progress: 0, speed: 0, activeEngine: engine });
+    // What the pen draws before it is wiped for the last time before the video is never seen.
+    const firstMs = Math.round(plan.startSec * fps) * 1000 / fps;
+    const penFrom = readsPixels ? 0 : find(id).scout.penClears.findLast((ms) => ms <= firstMs + 1e-6) ?? 0;
+    update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine });
     const result = await runFrame({
-      ...base, type: "render", blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors, start: plan.startSec, duration: plan.durationSec,
+      ...base, config: { ...config, penFrom }, type: "render", blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors, start: plan.startSec, duration: plan.durationSec,
       soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound },
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
-    }, ({ done, total, fps: speed, software, lostSounds }) => {
+    }, ({ done, total, fps: speed, seconds, software, lostSounds }) => {
       if (lostSounds) update(id, { notice: `${missing}音を${lostSounds}個読み込めなかったため、その音は入っていません。` });
       else if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
-      else if (total) update(id, { progress: done / total, speed });
+      else if (total) update(id, { progress: done / total, speed, before: 0 });
+      else if (seconds && seconds < plan.startSec) update(id, { before: seconds });
     }, signal);
     const { buffer, ...stats } = result;
     const old = find(id).result;

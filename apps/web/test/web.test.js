@@ -67,6 +67,14 @@ test("many links are read at once, and one that cannot be read is told", () => {
   assert.equal(readLinks("1445027493\nhttps://example.com/1").unread, 2);
 });
 
+test("a line of @names means users", () => {
+  const names = (text) => readLinks(text).lists.map((l) => `${l.kind}/${l.id}`);
+  assert.deepEqual(names("@Ashibara_Art"), ["users/Ashibara_Art"]);
+  assert.deepEqual(names(" ＠-Asolo- @a_b\n1445027493\n@A_B"), ["users/-Asolo-", "users/A_B"]);
+  assert.deepEqual(names("Music by @someone 1445027493\nme@example.com"), []);
+  assert.equal(readLinks("@Ashibara_Art").unread, null);
+});
+
 test("a project file from a link brings its costumes from Scratch, and a token opens one that is not shared", async (t) => {
   const asked = [];
   const project = { targets: [{ costumes: [{ md5ext: "a.svg" }], sounds: [] }] };
