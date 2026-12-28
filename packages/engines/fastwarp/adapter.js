@@ -65,11 +65,7 @@ function sharpen(renderer, svgDetail, uploadTexture) {
     },
     release({texture}) { renderer.costumes.onDeleteTexture?.(texture); },
   });
-  const {_addInstance, _drawStamps, _consumePen} = renderer;
-  renderer._consumePen = function (v, cmdPtr) {
-    if (v.i32[(cmdPtr >>> 2) + 9]) detail.clearPen();
-    return _consumePen.call(this, v, cmdPtr);
-  };
+  const {_addInstance, _drawStamps} = renderer;
   renderer._addInstance = function (state) {
     const {costume, variant, nearest, affine: a} = state;
     if (costume.type === "bitmap" || !state.fbScaleX || state.fx[6] < 0.0019 || (state === this._stampState && !detail.stamps)) {
@@ -77,7 +73,7 @@ function sharpen(renderer, svgDetail, uploadTexture) {
     }
     const entry = detail.find({
       image: costume.source, width: costume.width, height: costume.height, pixels: state.fbScaleX,
-      matrix: [a.m0, a.m1, a.m4, a.m5, a.m12, a.m13], scale: costume.maxTextureScale, effects: state.mask, stamp: state === this._stampState,
+      matrix: [a.m0, a.m1, a.m4, a.m5, a.m12, a.m13], scale: costume.maxTextureScale, effects: state.mask,
     });
     if (!entry) return _addInstance.call(this, state);
     // As in CostumeStore._store: where the whole costume would lie in the texture, and the part that is there.
@@ -121,7 +117,7 @@ function sharpen(renderer, svgDetail, uploadTexture) {
     draw(done, count);
   };
   return () => {
-    if (detail.unfinished()) renderer.penLost = true; // as when a picture was not open yet
+    if (detail.begins()) renderer.penLost = true; // as when a picture was not open yet
     detail.tick();
   };
 }

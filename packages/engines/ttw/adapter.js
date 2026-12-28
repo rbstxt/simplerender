@@ -41,16 +41,110 @@ function limitStamps(renderer) {
   };
 }
 
+// The engine skips the empty cells of a picture when many large ones lie on each other. Its own way to find them
+// (inspect) reads thousands of texels for each cell one after the other, which takes long for pictures of this size.
+// This does the same in two passes, each of many pixels that read little.
+function findCells(renderer) {
+  const {gl} = renderer, CELLS = 32, LOOK = 16, BLOCK = 8; // web/render.js: a picture has CELLS x CELLS, and inked reads rows of CELLS * LOOK
+  const FULL = "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }";
+  const program = code => {
+    const p = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, FULL], [gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float;\nuniform highp sampler2D s; uniform ivec2 size; out vec4 o;\nvoid main() { ivec2 c = ivec2(gl_FragCoord.xy); ${code} }`]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text); gl.compileShader(shader); gl.attachShader(p, shader);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return {p, s: gl.getUniformLocation(p, "s"), size: gl.getUniformLocation(p, "size")};
+  };
+  // Whether a block has content, with one texel around it, which interpolation mixes in. A read between four texels has their mean.
+  let blocks, whole, small, fb, target, targetFb;
+  const make = () => {
+    blocks = program(`float a = 0.; for (int y = 0; y <= ${BLOCK}; y += 2) for (int x = 0; x <= ${BLOCK}; x += 2)
+      a += textureLod(s, vec2(c * ${BLOCK} + ivec2(x, y)) / vec2(size), 0.).a; o = vec4(a > 0. ? 1. : 0.);`);
+    whole = program(`ivec2 a = c * size / ${CELLS} / ${BLOCK}, b = ((c + 1) * size + ${CELLS - 1}) / ${CELLS} / ${BLOCK};
+      ivec2 last = (size + ${BLOCK - 1}) / ${BLOCK} - 1; float v = 0.;
+      for (int y = a.y; y <= min(b.y, last.y); y++) for (int x = a.x; x <= min(b.x, last.x); x++) v += texelFetch(s, ivec2(x, y), 0).r; o = vec4(v > 0. ? 1. : 0.);`);
+    small = gl.createTexture(); fb = gl.createFramebuffer(); target = gl.createTexture(); targetFb = gl.createFramebuffer();
+    for (const [texture, frame, size] of [[small, fb, 1024], [target, targetFb, CELLS]]) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    }
+  };
+  let asked = [], pending = [];
+  const buffers = [], data = new Uint8Array(CELLS * CELLS * 4), rows = new Uint8Array(CELLS * CELLS * LOOK * 4);
+  const done = ({sync, buffer}) => { gl.deleteSync(sync); buffers.push(buffer); };
+  return {
+    ask: texture => asked.push(texture),
+    forget(texture) {
+      asked = asked.filter(t => t !== texture);
+      pending = pending.filter(p => p.texture !== texture || done(p));
+    },
+    /** Call before the engine draws a frame. */
+    look() {
+      while (pending.length && gl.getSyncParameter(pending[0].sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+        const answer = pending.shift();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, answer.buffer);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        done(answer);
+        for (let y = 0; y < CELLS; y++) rows.set(data.subarray(y * CELLS * 4, (y + 1) * CELLS * 4), y * CELLS * LOOK * 4);
+        renderer.inked(answer.texture, rows, 0);
+      }
+      if (!asked.length) return;
+      gl.activeTexture(gl.TEXTURE0 + 31);
+      if (!blocks) make();
+      gl.disable(gl.BLEND);
+      gl.bindSampler(31, null);
+      gl.bindVertexArray(renderer.quadVao);
+      const run = ({p, s, size}, texture, frame, w, h, of) => {
+        gl.useProgram(p); gl.uniform1i(s, 31); gl.uniform2i(size, of.w, of.h);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        gl.viewport(0, 0, w, h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      for (const texture of asked) {
+        run(blocks, texture, fb, Math.ceil(texture.w / BLOCK), Math.ceil(texture.h / BLOCK), texture);
+        run(whole, small, targetFb, CELLS, CELLS, texture);
+        let buffer = buffers.pop();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer ??= gl.createBuffer());
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, data.length, gl.STREAM_READ);
+        gl.readPixels(0, 0, CELLS, CELLS, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        pending.push({texture, buffer, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)});
+      }
+      asked = [];
+      gl.flush();
+      gl.enable(gl.BLEND);
+      // The engine remembers what it has set.
+      renderer.onPen = false; renderer.spare = null; renderer.spareNear = -1;
+    },
+  };
+}
+
 // Draws the visible part of an enlarged SVG costume finely. The finer picture is given to the renderer as one more costume.
 function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
   const ITEM = 20, STAMP = 24, SPARE = 31; // web/render.js: kind, costume, effects, nearest, matrix from the 4th, ghost the 16th, size the 19th
   const {gl} = renderer, free = [];
+  const cells = findCells(renderer);
+  const forget = texture => { // what was known about its content
+    cells.forget(texture);
+    if (texture.ink?.buffer) gl.deleteBuffer(texture.ink.buffer);
+    if (texture.query) gl.deleteQuery(texture.query);
+    texture.ink = texture.query = null;
+  };
   const detail = svgDetail(gl, {
     upload(picture) {
+      if (picture.old) forget(picture.old);
       gl.activeTexture(gl.TEXTURE0 + SPARE);
       const texture = uploadTexture(gl, picture);
       renderer.spare = texture;
-      return Object.assign(texture, {w: picture.width, h: picture.height, solid: undefined, seen: 0, asked: false, ink: null});
+      Object.assign(texture, {w: picture.width, h: picture.height, solid: undefined, seen: 0, ink: null, asked: true, skin: {}});
+      cells.ask(texture);
+      return texture;
     },
     release({texture, id}) {
       if (id !== undefined) {
@@ -59,20 +153,18 @@ function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
       }
       if (renderer.units[texture.unit] === texture) renderer.units[texture.unit] = null;
       if (renderer.spare === texture) renderer.spare = null;
-      if (texture.query) gl.deleteQuery(texture.query);
-      texture.query = null;
+      forget(texture);
     },
     // Pen commands can wait several frames before they are drawn.
     inUse: () => renderer.queue.flatMap(c => c.tex || c.binds?.map(b => b[1]) || []),
   });
   const replace = (f, at, count, size, pixels) => {
-    const stamp = size === STAMP;
     let copy = null;
     for (let n = 0, i = at; n < count; n++, i += size) {
       const skin = f[i] === 0 ? renderer._skins[f[i + 1]] : null;
       if (!skin?.svg || !skin.img || !detail.wants(f[i + 19] * pixels / 100, skin.max) || (f[i + 2] & 64 && f[i + 16] === 0)) continue;
       const matrix = f.slice(i + 4, i + 10);
-      const entry = detail.find({image: skin.img, width: skin.w, height: skin.h, matrix, pixels, scale: skin.max, effects: f[i + 2], stamp});
+      const entry = detail.find({image: skin.img, width: skin.w, height: skin.h, matrix, pixels, scale: skin.max, effects: f[i + 2]});
       if (!entry) continue;
       if (entry.id === undefined) {
         entry.id = free.pop() ?? renderer._skins.length;
@@ -86,9 +178,9 @@ function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
     }
     return copy;
   };
-  const {draw, penStamps, penClear} = renderer;
-  renderer.penClear = function () { detail.clearPen(); penClear.call(this); };
+  const {draw, penStamps} = renderer;
   renderer.draw = function (f, ptr, count) {
+    cells.look();
     const copy = replace(f, ptr >>> 2, count, ITEM, this.canvas.width / this.W);
     return copy ? draw.call(this, copy, 0, count) : draw.call(this, f, ptr, count);
   };
@@ -97,7 +189,7 @@ function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
     return copy ? penStamps.call(this, copy, 0, n) : penStamps.call(this, f, i, n);
   };
   return () => {
-    if (detail.unfinished()) forgetPen();
+    if (detail.begins()) forgetPen();
     detail.tick();
   };
 }
