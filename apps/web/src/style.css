@@ -10,7 +10,6 @@
   --text: light-dark(#161616, #fff);
   --muted: light-dark(#5c5c5c, #aeaeae);
   --bad: light-dark(#b82d35, #f29b96);
-  --sound: #cf63cf; /* Scratch's sound blocks */
   --accent: light-dark(#3b5cf6, #4c6bff);
   --found: light-dark(#3b5cf6, #8ea6ff);
   --scale: 1;
@@ -289,16 +288,23 @@ html[data-still] .stack > [data-gone] { translate: 0 0; scale: 1; }
 html[data-still] .bubble { animation: none; }
 .picker .bar { padding: 8px 12px; border-top: 1px solid var(--line); }
 
-.timeline { padding: 12px 14px 4px; }
-.track { position: relative; height: calc(var(--lanes) * 20px + 8px); max-height: 128px; background: var(--hover); border-radius: 4px; touch-action: none; }
-.sound { position: absolute; top: calc(4px + var(--lane) * min(20px, 120px / var(--lanes))); height: min(18px, 116px / var(--lanes)); min-height: 0; padding: 0 6px; justify-content: flex-start; overflow: hidden; font-size: 11px; line-height: 1; border-radius: 3px; color: var(--text); background: color-mix(in srgb, var(--sound) 32%, var(--raised)); }
-.sound[data-used="true"] { background: var(--sound); color: #1b061b; }
-.sound:hover:not(:disabled) { filter: brightness(1.1); }
-.range { position: absolute; inset-block: -3px; border: 2px solid var(--text); border-radius: 5px; pointer-events: none; }
-.handle { position: absolute; inset-block: -3px; width: 16px; margin-left: -8px; padding: 0; cursor: ew-resize !important; }
-.handle::after { content: ""; width: 4px; height: 14px; border-radius: 2px; background: var(--text); }
+.timeline { padding: 8px 8px 0; }
+.track { position: relative; height: calc(var(--lanes) * min(26px, 124px / var(--lanes)) + 6px); overflow: hidden; background: var(--panel); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); touch-action: none; }
+.sound { position: absolute; top: calc(4px + var(--lane) * min(26px, 124px / var(--lanes))); height: min(24px, 124px / var(--lanes) - 2px); min-height: 0; padding: 0 12px; justify-content: flex-start; overflow: hidden; font-size: 12px; line-height: 1; border-radius: 4px; color: var(--muted); background: var(--hover); transition: background .085s ease-out; }
+.sound span { overflow: hidden; text-overflow: ellipsis; }
+.sound:hover:not(:disabled) { background: var(--active); color: var(--text); }
+.sound[data-used="true"] { color: var(--text); background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.sound[data-used="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.outside { position: absolute; inset-block: 1px; background: var(--panel); opacity: .5; pointer-events: none; }
+.range { position: absolute; inset-block: 0; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--accent); pointer-events: none; }
+.handle { position: absolute; inset-block: 0; width: 16px; margin-left: -8px; padding: 0; cursor: ew-resize !important; }
+.handle::after { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--accent); translate: 6px 0; transition: height .15s ease-out; }
+.handle.end::after { translate: -6px 0; }
+.handle:is(:hover, :active)::after { height: 18px; }
 .handle:disabled { visibility: hidden; }
-.timeline p { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline p { display: flex; align-items: center; gap: 0 12px; min-height: 28px; margin-top: 4px; padding-left: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline .span { color: var(--text); }
+.timeline p button { min-height: 24px; margin-left: auto; padding: 2px 8px; font-size: 12px; }
 .advice { color: var(--muted); font-size: 13px; padding-right: 8px; }
 .advice .link { font-size: inherit; }
 .link { padding: 0; min-height: 0; font-size: 12px; text-decoration: underline; }

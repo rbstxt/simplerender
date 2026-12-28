@@ -2,7 +2,8 @@
  * What can be done with the keyboard, and with which keys. A key is written as "Mod+Shift+K": Mod is ⌘ on a Mac and Ctrl elsewhere.
  * The visitor's own keys replace the ones here and are saved with the prefs.
  */
-export const MAC = /Mac|iP/.test(globalThis.navigator?.platform ?? "");
+const { navigator } = globalThis;
+export const MAC = /Mac|iP/i.test(navigator?.userAgentData?.platform || navigator?.platform || "");
 
 /** [id, name in locales/*.json, keys, values for the name]. The keys of the app work beside those of the list and of the player. */
 export const GROUPS = {
@@ -10,7 +11,7 @@ export const GROUPS = {
     ["new", "list.new", ["N"]], ["previous", "keys.previous", ["["]], ["next", "keys.nextProject", ["]"]],
     ["quality", "option.quality", ["Q"]], ["fps", "option.fps", ["P"]], ["blur", "option.blur", ["B"]], ["more", "option.more", ["G"]],
     ["save", "keys.save", ["S"]], ["redraw", "job.redraw", ["R"]], ["otherEngine", "keys.otherEngine", ["E"]], ["cancel", "keys.cancel", ["X"]], ["resetRange", "timeline.reset", ["Z"]],
-    ["open", "home.openFile", ["Mod+O"]], ["sidebar", "keys.sidebar", ["Mod+B"]], ["settings", "settings.title", ["Mod+,"]], ["search", "settings.search", ["Mod+F"]], ["help", "player.keys", ["?"]],
+    ["open", "home.openFile", ["Mod+O"]], ["sidebar", "keys.sidebar", ["Mod+B"]], ["settings", "settings.title", ["Mod+Shift+,"]], ["search", "settings.search", ["Mod+F"]], ["help", "player.keys", ["?"]],
   ],
   list: [
     ["toggle", "keys.toggle", ["Space"]], ["selectAll", "keys.selectAll", ["Mod+A"]], ["render", "keys.render", ["Enter"]], ["view", "keys.view", ["V"]], ["details", "picker.details", ["I"]],
@@ -59,13 +60,20 @@ export function usersOf(key, id, keys = own) {
 
 const NAMED = "Space|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right)|F\\d{1,2}";
 const KEY = new RegExp(`^(?:Mod\\+)?(?:Ctrl\\+)?(?:Alt\\+)?(?:Shift\\+)?(?:[^\\s\\p{Ll}]|${NAMED})$`, "u");
+/** What the keys write without Shift: on this keyboard where the browser tells, else on a US one. */
+const PLAIN = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Backquote: "`" };
+let layout = null;
+navigator?.keyboard?.getLayoutMap?.().then((map) => { layout = map; }, () => {});
+const plainAt = (code) => [layout?.get(code), PLAIN[code], code?.match(/^(?:Key|Digit)(.)$/)?.[1]].find((c) => /^[!-~]$/.test(c))?.toUpperCase();
 /** The key that an event is about, or null for others, such as Shift alone. */
 export function keyIn(e, mac = MAC) {
   const typed = e.key === " " ? "Space" : e.key;
   // Option writes other letters, and other alphabets have no shortcuts: what counts there is the place on the keyboard.
   const place = e.code?.match(/^(?:Key|Digit)(.)$/)?.[1];
-  const name = place && [...typed].length === 1 && (e.altKey || !/^[ -~]$/.test(typed)) ? place : [...typed].length === 1 ? typed.toUpperCase() : typed;
-  const shifts = e.shiftKey && (name.length > 1 || name.toLowerCase() !== name || name === place); // "?" already says it
+  // ⇧⌘, is that, and not ⌘<.
+  const plain = e.shiftKey && (e.metaKey || e.ctrlKey || e.altKey) && [...typed].length === 1 && plainAt(e.code);
+  const name = plain ? plain : place && [...typed].length === 1 && (e.altKey || !/^[ -~]$/.test(typed)) ? place : [...typed].length === 1 ? typed.toUpperCase() : typed;
+  const shifts = e.shiftKey && (plain || name.length > 1 || name.toLowerCase() !== name || name === place); // "?" already says it
   const key = `${(mac ? e.metaKey : e.ctrlKey) ? "Mod+" : ""}${mac && e.ctrlKey ? "Ctrl+" : ""}${e.altKey ? "Alt+" : ""}${shifts ? "Shift+" : ""}${name}`;
   return KEY.test(key) ? key : null;
 }
@@ -74,10 +82,13 @@ export const isCommand = (key) => /^(?:Mod|Ctrl)\+/.test(key);
 
 const SIGNS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Escape: "Esc", PageUp: "Page Up", PageDown: "Page Down" };
 const MAC_SIGNS = { Mod: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Enter: "↵", Backspace: "⌫" };
-/** How a key is shown, in parts: ["⌘", "B"]. */
+const MAC_ORDER = ["Ctrl", "Alt", "Shift", "Mod"];
+/** How a key is shown, in parts: ["⇧", "⌘", "B"] on a Mac and ["Ctrl", "Shift", "B"] elsewhere. */
 export function partsOf(key, mac = MAC) {
   const [, mods, name] = key.match(/^((?:(?:Mod|Ctrl|Alt|Shift)\+)*)(.+)$/su);
-  return [...mods.split("+").filter(Boolean), name].map((part) => (mac && MAC_SIGNS[part]) || SIGNS[part] || (part === "Mod" ? "Ctrl" : part));
+  const held = mods.split("+").filter(Boolean);
+  if (mac) held.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b));
+  return [...held, name].map((part) => (mac && MAC_SIGNS[part]) || SIGNS[part] || (part === "Mod" ? "Ctrl" : part));
 }
 export const showKey = (key, mac = MAC) => partsOf(key, mac).join(mac ? "" : "+");
 

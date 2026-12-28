@@ -91,8 +91,6 @@
   "timeline.start": "Start time",
   "timeline.end": "End time",
   "timeline.use": "Export {sound} ({sprite})",
-  "timeline.range": "{from} to {to} ({seconds}s)",
-  "timeline.sounds": "Audio: {sounds}",
   "timeline.silent": "None",
   "timeline.reset": "Reset to auto",
 
@@ -105,7 +103,6 @@
   "picker.added": "Added",
   "picker.views": { "one": "{n} view", "other": "{n} views" },
   "picker.loading": "Loading projects",
-  "picker.next": "Load more",
   "picker.noMatch": "No matching projects.",
   "picker.none": "No shared projects.",
   "picker.render": { "one": "Render {n} project", "other": "Render {n} projects" },

@@ -91,8 +91,6 @@
   "timeline.start": "Початок",
   "timeline.end": "Кінець",
   "timeline.use": "Експортувати {sound} ({sprite})",
-  "timeline.range": "З {from} до {to} ({seconds} с)",
-  "timeline.sounds": "Увімкнені звуки: {sounds}",
   "timeline.silent": "без звуку",
   "timeline.reset": "Повернути автовизначення",
 
@@ -105,7 +103,6 @@
   "picker.added": "Додано",
   "picker.views": { "one": "{n} перегляд", "few": "{n} перегляди", "many": "{n} переглядів", "other": "{n} перегляду" },
   "picker.loading": "Завантаження проєктів",
-  "picker.next": "Завантажити ще",
   "picker.noMatch": "Відповідних проєктів немає.",
   "picker.none": "Немає опублікованих проєктів.",
   "picker.render": { "one": "Рендерити {n} проєкт", "few": "Рендерити {n} проєкти", "many": "Рендерити {n} проєктів", "other": "Рендерити {n} проєкту" },

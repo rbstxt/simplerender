@@ -91,8 +91,6 @@
   "timeline.start": "開始位置",
   "timeline.end": "結束位置",
   "timeline.use": "匯出「{sound}」（{sprite}）",
-  "timeline.range": "從 {from} 到 {to}（{seconds} 秒）",
-  "timeline.sounds": "包含音效：{sounds}",
   "timeline.silent": "無音效",
   "timeline.reset": "恢復自動偵測",
 
@@ -105,7 +103,6 @@
   "picker.added": "已新增",
   "picker.views": { "other": "{n} 次" },
   "picker.loading": "正在載入專案",
-  "picker.next": "載入更多",
   "picker.noMatch": "沒有符合條件的專案。",
   "picker.none": "沒有已分享的專案。",
   "picker.render": { "other": "算繪 {n} 個專案" },

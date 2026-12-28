@@ -91,8 +91,6 @@
   "timeline.start": "ตำแหน่งเริ่มต้น",
   "timeline.end": "ตำแหน่งสิ้นสุด",
   "timeline.use": "ส่งออก {sound} ({sprite})",
-  "timeline.range": "{from} ถึง {to} ({seconds} วินาที)",
-  "timeline.sounds": "เสียงที่รวม: {sounds}",
   "timeline.silent": "ไม่มีเสียง",
   "timeline.reset": "กลับไปใช้การตรวจจับอัตโนมัติ",
 
@@ -105,7 +103,6 @@
   "picker.added": "เพิ่มแล้ว",
   "picker.views": { "other": "{n} ครั้ง" },
   "picker.loading": "กำลังโหลดโปรเจกต์",
-  "picker.next": "โหลดเพิ่มเติม",
   "picker.noMatch": "ไม่พบโปรเจกต์ที่ตรงกัน",
   "picker.none": "ไม่มีโปรเจกต์ที่แชร์ไว้",
   "picker.render": { "other": "เรนเดอร์ {n} โปรเจกต์" },

@@ -12,7 +12,7 @@ import { addProjects, closeExplorers, saveSettings, select, updateExplorer } fro
 import { Select } from "./Select.jsx";
 import { GROUPS, keyIn, keysOf } from "./shortcuts.js";
 
-const AT_ONCE = 200; // projects read before the visitor asks for more
+const AT_ONCE = 80; // projects read before the visitor scrolls on
 
 /** Reads the lists one after the other. */
 function useLists(lists) {
@@ -77,6 +77,15 @@ export function Picker({ explorer: { id: explorer, lists }, settings, added }) {
   const search = useRef(), grid = useRef(), help = useRef();
   const shown = arrange(projects, query, order);
   const current = shown.find((p) => p.id === cursor) ?? shown[0];
+  const bottom = useRef();
+  useEffect(() => {
+    if (loading || error || !more) return;
+    // Sorting needs them all. Otherwise the next ones are read shortly before they come into view.
+    if (order !== "listed") return void read();
+    const watch = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) read(); }, { root: bottom.current.closest(".choices"), rootMargin: "0px 0px 1200px" });
+    watch.observe(bottom.current);
+    return () => watch.disconnect();
+  }, [loading, error, more, order, shown.length]);
   const all = shown.length > 0 && shown.every((p) => chosen.has(p.id));
   const some = shown.some((p) => chosen.has(p.id));
   const orders = Object.keys(ORDERS).filter((key) => key !== "views" || projects.some((p) => p.views !== undefined));
@@ -177,8 +186,7 @@ export function Picker({ explorer: { id: explorer, lists }, settings, added }) {
             {shown.map((p) => <Project key={p.id} id={rowId(p)} project={p} chosen={chosen.has(p.id)} current={p.id === cursor} added={added.has(p.id)} onPress={(e) => (e.shiftKey ? extend(p.id) : toggle(p.id))} />)}
           </ul>
           {error ? <p role="alert"><span className="bad">{say(error)}</span> <button type="button" className="quiet" onClick={read}>{t("job.retry")}</button></p>
-            : loading ? !projects.length && <p>{t("picker.loading")}</p>
-            : more ? <p><button type="button" className="quiet" onClick={read}>{t("picker.next")}</button></p>
+            : more ? <p ref={bottom}>{t("picker.loading")}</p>
             : !shown.length && <p>{t(projects.length ? "picker.noMatch" : "picker.none")}</p>}
         </div>
         {detailed && current && <Details chosen={[...chosen].map((id) => byId.get(id))} current={current} author={lists.length === 1 && lists[0].kind === "users" ? titles[0] : undefined} onClear={clear} onClose={() => showDetails(false)} />}

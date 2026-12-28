@@ -91,8 +91,6 @@
   "timeline.start": "Начало",
   "timeline.end": "Конец",
   "timeline.use": "Экспортировать {sound} ({sprite})",
-  "timeline.range": "С {from} до {to} ({seconds} с)",
-  "timeline.sounds": "Включённые звуки: {sounds}",
   "timeline.silent": "без звука",
   "timeline.reset": "Вернуть автоопределение",
 
@@ -105,7 +103,6 @@
   "picker.added": "Добавлено",
   "picker.views": { "one": "{n} просмотр", "few": "{n} просмотра", "many": "{n} просмотров", "other": "{n} просмотра" },
   "picker.loading": "Загрузка проектов",
-  "picker.next": "Загрузить ещё",
   "picker.noMatch": "Подходящих проектов нет.",
   "picker.none": "Нет опубликованных проектов.",
   "picker.render": { "one": "Рендерить {n} проект", "few": "Рендерить {n} проекта", "many": "Рендерить {n} проектов", "other": "Рендерить {n} проекта" },

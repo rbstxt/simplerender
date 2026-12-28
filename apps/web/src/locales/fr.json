@@ -91,8 +91,6 @@
   "timeline.start": "Début",
   "timeline.end": "Fin",
   "timeline.use": "Exporter {sound} ({sprite})",
-  "timeline.range": "De {from} à {to} ({seconds} s)",
-  "timeline.sounds": "Audio inclus : {sounds}",
   "timeline.silent": "Aucun son",
   "timeline.reset": "Revenir à la détection automatique",
 
@@ -105,7 +103,6 @@
   "picker.added": "Ajouté",
   "picker.views": { "one": "{n} vue", "many": "{n} vues", "other": "{n} vues" },
   "picker.loading": "Chargement des projets",
-  "picker.next": "Charger la suite",
   "picker.noMatch": "Aucun projet ne correspond.",
   "picker.none": "Aucun projet partagé.",
   "picker.render": { "one": "Rendre {n} projet", "many": "Rendre {n} projets", "other": "Rendre {n} projets" },

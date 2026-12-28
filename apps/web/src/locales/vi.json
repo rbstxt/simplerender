@@ -91,8 +91,6 @@
   "timeline.start": "Bắt đầu",
   "timeline.end": "Kết thúc",
   "timeline.use": "Xuất {sound} ({sprite})",
-  "timeline.range": "Từ {from} đến {to} ({seconds} giây)",
-  "timeline.sounds": "Âm thanh: {sounds}",
   "timeline.silent": "Không có âm thanh",
   "timeline.reset": "Đặt lại tự động",
 
@@ -105,7 +103,6 @@
   "picker.added": "Đã thêm",
   "picker.views": { "one": "{n} lượt xem", "other": "{n} lượt xem" },
   "picker.loading": "Đang tải dự án",
-  "picker.next": "Tải thêm",
   "picker.noMatch": "Không có dự án phù hợp.",
   "picker.none": "Chưa có dự án nào được chia sẻ.",
   "picker.render": { "one": "Kết xuất {n} dự án", "other": "Kết xuất {n} dự án" },

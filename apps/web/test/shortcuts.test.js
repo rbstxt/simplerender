@@ -18,10 +18,15 @@ test("keys are read the same with other alphabets, Option and Shift", () => {
   assert.equal(keyIn(press("?", { code: "Slash", shiftKey: true })), "?");
   assert.equal(keyIn(press("b", { code: "KeyB", metaKey: true }), true), "Mod+B");
   assert.equal(keyIn(press("b", { code: "KeyB", ctrlKey: true }), false), "Mod+B");
+  // Browsers differ in whether Shift changes the letter while ⌘ is held.
+  for (const key of [",", "<", ";"]) assert.equal(keyIn(press(key, { code: "Comma", metaKey: true, shiftKey: true }), true), "Mod+Shift+,");
+  assert.equal(keyIn(press("!", { code: "Digit1", ctrlKey: true, shiftKey: true }), false), "Mod+Shift+1");
+  assert.equal(showKey(keysOf("settings")[0], true), "⇧⌘,");
+  assert.equal(showKey(keysOf("settings")[0], false), "Ctrl+Shift+,");
   assert.equal(keyIn(press("ArrowLeft", { shiftKey: true })), "Shift+ArrowLeft");
   assert.equal(keyIn(press(" ")), "Space");
   for (const key of ["Shift", "Escape", "Tab", "Dead"]) assert.equal(keyIn(press(key)), null);
-  assert.equal(showKey("Mod+Shift+B", true), "⌘⇧B");
+  assert.equal(showKey("Mod+Shift+B", true), "⇧⌘B");
   assert.equal(showKey("Mod++", false), "Ctrl++");
 });
 

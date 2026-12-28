@@ -91,8 +91,6 @@
   "timeline.start": "Początek",
   "timeline.end": "Koniec",
   "timeline.use": "Eksportuj {sound} ({sprite})",
-  "timeline.range": "Od {from} do {to} ({seconds} s)",
-  "timeline.sounds": "Dźwięk: {sounds}",
   "timeline.silent": "Brak dźwięku",
   "timeline.reset": "Wykryj automatycznie",
 
@@ -105,7 +103,6 @@
   "picker.added": "Dodano",
   "picker.views": { "one": "{n} wyświetlenie", "few": "{n} wyświetlenia", "many": "{n} wyświetleń", "other": "{n} wyświetlenia" },
   "picker.loading": "Wczytywanie projektów",
-  "picker.next": "Wczytaj więcej",
   "picker.noMatch": "Brak pasujących projektów.",
   "picker.none": "Brak udostępnionych projektów.",
   "picker.render": { "one": "Renderuj {n} projekt", "few": "Renderuj {n} projekty", "many": "Renderuj {n} projektów", "other": "Renderuj {n} projektu" },

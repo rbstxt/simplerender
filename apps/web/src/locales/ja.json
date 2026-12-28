@@ -91,8 +91,6 @@
   "timeline.start": "開始位置",
   "timeline.end": "終了位置",
   "timeline.use": "{sound}（{sprite}）を書き出す",
-  "timeline.range": "{from}から{to}まで（{seconds}秒）",
-  "timeline.sounds": "入る音は{sounds}",
   "timeline.silent": "音なし",
   "timeline.reset": "自動判定に戻す",
 
@@ -105,7 +103,6 @@
   "picker.added": "追加済み",
   "picker.views": { "other": "{n}回" },
   "picker.loading": "作品を読み込んでいます",
-  "picker.next": "続きを読み込む",
   "picker.noMatch": "当てはまる作品がありません。",
   "picker.none": "共有されている作品がありません。",
   "picker.render": { "other": "{n}作品を描画" },

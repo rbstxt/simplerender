@@ -91,8 +91,6 @@
   "timeline.start": "Başlangıç",
   "timeline.end": "Bitiş",
   "timeline.use": "Dışa aktar: {sound} ({sprite})",
-  "timeline.range": "{from} – {to} ({seconds} sn)",
-  "timeline.sounds": "Dahil edilen sesler: {sounds}",
   "timeline.silent": "Sessiz",
   "timeline.reset": "Otomatik seçime dön",
 
@@ -105,7 +103,6 @@
   "picker.added": "Eklendi",
   "picker.views": { "one": "{n} görüntüleme", "other": "{n} görüntüleme" },
   "picker.loading": "Projeler yükleniyor",
-  "picker.next": "Daha fazla yükle",
   "picker.noMatch": "Eşleşen proje yok.",
   "picker.none": "Paylaşılan proje yok.",
   "picker.render": { "one": "{n} projeyi işle", "other": "{n} projeyi işle" },

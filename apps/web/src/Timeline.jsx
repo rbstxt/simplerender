@@ -2,10 +2,11 @@ import { soundKind } from "@simplerender/core/intro.js";
 import { isWanted, soundMode } from "@simplerender/core/sound.js";
 import { useRef } from "react";
 import { Key, keyed } from "./Key.jsx";
-import { fixed, t } from "./i18n.js";
+import { language, t } from "./i18n.js";
 import { changePlan, resetPlan } from "./runner.js";
 
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+const seconds = (s) => new Intl.NumberFormat(language(), { style: "unit", unit: "second", unitDisplay: "narrow", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(s);
 
 /** Every longer sound the project played, with how long it really sounded. */
 function plays({ events, simulatedSec }) {
@@ -27,7 +28,6 @@ export function Timeline({ job, disabled }) {
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
   const mode = soundMode(settings.sounds, plan);
   const used = (s) => isWanted(mode, s, soundKind(plan, s.sprite, s.sound), from, to);
-  const songs = [...new Set(sounds.filter(used).map((s) => s.sound))];
   const length = Math.max(scout.simulatedSec, to, 1);
   const x = (s) => `${(s / length) * 100}%`;
 
@@ -69,14 +69,17 @@ export function Timeline({ job, disabled }) {
             <span>{s.sound}</span>
           </button>
         ))}
+        <div className="outside" style={{ left: 0, width: x(from) }} />
+        <div className="outside" style={{ left: x(to), right: 0 }} />
         <div className="range" style={{ left: x(from), width: x(plan.durationSec) }} />
         {handle("start", from, t("timeline.start"))}
         {handle("end", to, t("timeline.end"))}
       </div>
       <p>
-        <span>{t("timeline.range", { from: clock(from), to: clock(to), seconds: fixed(plan.durationSec, 1) })}</span>
-        <span>{songs.length ? t("timeline.sounds", { sounds: songs }) : t("timeline.silent")}</span>
-        {job.planEdited && !disabled && <span><button className="link" {...keyed("resetRange")} onClick={() => resetPlan(job.id)}>{t("timeline.reset")}</button> <Key>resetRange</Key></span>}
+        <span className="span">{clock(from)} – {clock(to)}</span>
+        <span>{seconds(plan.durationSec)}</span>
+        {!sounds.some(used) && <span>{t("timeline.silent")}</span>}
+        {job.planEdited && !disabled && <button className="quiet" {...keyed("resetRange")} onClick={() => resetPlan(job.id)}>{t("timeline.reset")}<Key>resetRange</Key></button>}
       </p>
     </div>
   );

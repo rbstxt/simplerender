@@ -91,8 +91,6 @@
   "timeline.start": "开始位置",
   "timeline.end": "结束位置",
   "timeline.use": "导出“{sound}”（{sprite}）",
-  "timeline.range": "从 {from} 到 {to}（{seconds} 秒）",
-  "timeline.sounds": "包含音频：{sounds}",
   "timeline.silent": "无音频",
   "timeline.reset": "恢复自动检测",
 
@@ -105,7 +103,6 @@
   "picker.added": "已添加",
   "picker.views": { "other": "{n} 次" },
   "picker.loading": "正在加载作品",
-  "picker.next": "加载更多",
   "picker.noMatch": "没有符合条件的作品。",
   "picker.none": "没有已分享的作品。",
   "picker.render": { "other": "渲染 {n} 个作品" },

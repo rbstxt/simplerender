@@ -91,8 +91,6 @@
   "timeline.start": "Inizio",
   "timeline.end": "Fine",
   "timeline.use": "Esporta {sound} ({sprite})",
-  "timeline.range": "Da {from} a {to} ({seconds} s)",
-  "timeline.sounds": "Audio incluso: {sounds}",
   "timeline.silent": "Nessun suono",
   "timeline.reset": "Ripristina rilevamento automatico",
 
@@ -105,7 +103,6 @@
   "picker.added": "Aggiunto",
   "picker.views": { "one": "{n} visualizzazione", "many": "{n} visualizzazioni", "other": "{n} visualizzazioni" },
   "picker.loading": "Caricamento progetti",
-  "picker.next": "Carica altri",
   "picker.noMatch": "Nessun progetto corrispondente.",
   "picker.none": "Nessun progetto condiviso.",
   "picker.render": { "one": "Renderizza {n} progetto", "many": "Renderizza {n} progetti", "other": "Renderizza {n} progetti" },
