@@ -1,16 +1,26 @@
 /**
  * Keeps the address and the selected project in step: /1386375516 is that project on Scratch, /UUID one on Placeholder,
- * /?project_url=… a file elsewhere, and / the start page. A project opened from a link waits for the visitor to start it.
+ * /?project_url=… a file elsewhere, /users/NAME and /studios/ID what they hold on Scratch, and / the start page. A project opened from a link waits for the visitor to start it.
  */
-import { projectAt } from "./links.js";
-import { addProjects, getState, select, subscribe } from "./runner.js";
+import { listAt, projectAt } from "./links.js";
+import { addProjects, explore, getState, select, subscribe } from "./runner.js";
 
 const here = () => location.pathname + location.search + location.hash;
-/** Explorers have no address of their own: the history remembers which one was open. */
-const placeOf = ({ jobs, explorers, selected }) => ({ address: jobs.find((j) => j.id === selected)?.source.address ?? "/", explorer: explorers.find((x) => x.id === selected)?.id ?? null });
+const addressOf = ({ kind, id }) => `/${kind}/${id}`;
+/** Several users and studios opened together have no address: the history remembers them as `explorer`. */
+function placeOf({ jobs, explorers, selected }) {
+  const { id, lists } = explorers.find((x) => x.id === selected) ?? {};
+  if (lists?.length === 1) return { address: addressOf(lists[0]), explorer: null };
+  return { address: jobs.find((j) => j.id === selected)?.source.address ?? "/", explorer: id ?? null };
+}
 const explorerHere = () => history.state?.explorer ?? null;
 
 function open() {
+  const list = listAt(location.href);
+  if (list) {
+    if (here() !== addressOf(list)) history.replaceState(null, "", addressOf(list));
+    return explore([list]);
+  }
   const project = projectAt(location.href);
   if (!project) return select(getState().explorers.some((x) => x.id === explorerHere()) ? explorerHere() : null);
   const { jobs, selected } = getState();

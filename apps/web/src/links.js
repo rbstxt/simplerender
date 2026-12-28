@@ -16,8 +16,15 @@ const NAMES = /^\s*(?:[@＠][\w-]+[\s,、]*)+$/;
 
 const amount = (text, max) => { const n = Number(text); return text && n >= 0 ? Math.min(n, max) : undefined; };
 
+/** The user or studio that an address of this site asks for, or null: /users/NAME or /studios/ID, with whatever Scratch has after them. */
+export function listAt(address) {
+  const { pathname } = new URL(/^https?:/.test(address) ? address : `https://${address}`);
+  const [, user, studio] = pathname.match(/^\/(?:users\/([\w-]{1,30})|studios\/(\d{1,12}))(?:\/|$)/) ?? [];
+  return user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : null;
+}
+
 /**
- * The project a player's address asks for, or null: /ID, /#ID or ?project_url=, with
+ * The project a player's address asks for, or null: /ID, /projects/ID, /#ID or ?project_url=, with
  * token, project_title, fps, 60fps, size, username, clones, offscreen and limitless as in TurboWarp.
  * Its other parameters make no difference to a video, or would load code from elsewhere.
  * @returns {{address: string, pid?: string, url?: string, token?: string, title?: string, fps?: number, options: object}}
@@ -31,7 +38,7 @@ export function projectAt(address) {
   }
   const { searchParams: query, pathname, hash } = url;
   const inHash = hash.match(/^#(\d+)(?:\?(.*))?$/);
-  const inPath = pathname.match(new RegExp(`^/(\\d+|${UUID})(?:/(?:editor|fullscreen|embed))?/?$`));
+  const inPath = pathname.match(new RegExp(`^/(?:projects/)?(\\d+|${UUID})(?:/(?:editor|fullscreen|embed))?/?$`));
   let pid = inPath?.[1] ?? inHash?.[1], file = query.get("project_url")?.trim();
   const used = new URLSearchParams();
   const take = (name) => {
@@ -84,7 +91,7 @@ export function readLinks(text) {
     if (found) for (const [id] of line.matchAll(/[\w-]+/g)) lists.set(`users/${id.toLowerCase()}`, { kind: "users", id });
     for (const { groups } of line.matchAll(LINK)) {
       const { share, scratch, user, studio, player, number } = groups, pid = share ?? scratch ?? number;
-      const list = user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : null;
+      const list = user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : player && URL.canParse(player.replace(/^(?!https?:)/, "https://")) ? listAt(player) : null;
       const project = list ? null : player ? projectAt(player) : { address: `/${pid}`, pid, options: {} };
       if (list) lists.set(`${list.kind}/${list.id.toLowerCase()}`, list);
       if (project) projects.set(project.address, project);

@@ -1,0 +1,2 @@
+/projects/:id /:id 301
+/projects/:id/* /:id 301

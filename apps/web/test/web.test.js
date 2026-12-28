@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectAt, readLinks } from "../src/links.js";
+import { listAt, projectAt, readLinks } from "../src/links.js";
 import { arrange } from "../src/lists.js";
 import { downloadProject, prepareProject } from "../src/project.js";
 import relay from "../worker.js";
@@ -190,4 +190,16 @@ test("zip files are valid for other tools", async () => {
   const file = `${mkdtempSync("/tmp/simplerender-test-")}/a.zip`;
   writeFileSync(file, Buffer.from(await new Blob(zip(new Map([["あ.txt", Uint8Array.of(104, 105)]]))).arrayBuffer()));
   assert.match(execFileSync("unzip", ["-t", file], { encoding: "utf8" }), /No errors/);
+});
+
+test("this site has addresses for users and studios, and reads those of projects as Scratch writes them", () => {
+  const at = (path) => listAt(`https://render.example${path}`);
+  assert.deepEqual(at("/users/-KiwiFX-"), { kind: "users", id: "-KiwiFX-" });
+  assert.deepEqual(at("/users/griffpatch/projects/"), { kind: "users", id: "griffpatch" });
+  assert.deepEqual(at("/studios/123/"), { kind: "studios", id: "123" });
+  for (const path of ["/", "/123", "/users/", "/users/a.b", "/studios/abc", "/projects/123"]) assert.equal(at(path), null, path);
+  assert.equal(projectAt("https://render.example/projects/1277914436/editor?fps=30").address, "/1277914436?fps=30");
+  const { lists, projects } = readLinks("https://render.1zworks.com/users/griffpatch render.1zworks.com/studios/5 https://render.1zworks.com/projects/1277914436");
+  assert.deepEqual(lists, [{ kind: "users", id: "griffpatch" }, { kind: "studios", id: "5" }]);
+  assert.deepEqual(projects.map((p) => p.address), ["/1277914436"]);
 });
