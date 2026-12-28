@@ -16,6 +16,7 @@ npm run deploy   # Cloudflareへ公開
 自分の環境に公開するときは、[cloudflare.config.ts](cloudflare.config.ts) の名前とドメインを書き換えてください。
 
 - WebGPUとH.264のハードウェアエンコードを使います。
+- `https://render.1zworks.com/作品の番号` を開くと、その作品を読み込んで描画を始めます。
 - エンジンの標準はTurboTurboWarpです。描画がおかしいときはFastWarp、それでも安定しないときはTurboWarpで描き直せます。描画に失敗したときは、この順に自動で切り替わります。
 - 配信先では、すべてのファイルに `Access-Control-Allow-Origin: *` が必要です（描画用のiframeを隔離しているため）。Cloudflareでは `public/_headers` がそのまま使えます。
 - 出力の `engines/` にはGPL-3.0のエンジンが入ります。公開するときは、同梱されるLICENSEも一緒に配信してください。

@@ -37,7 +37,7 @@ button:not(:disabled), select:not(:disabled), .button { cursor: pointer; }
 
 .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100dvh; padding: 8px 8px 8px 0; }
 nav { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px; min-height: 0; }
-.brand { padding: 6px 8px 4px; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; }
+.brand { align-self: flex-start; padding: 6px 8px 4px; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; }
 nav ul { flex: 1; overflow-y: auto; min-height: 0; }
 nav li { position: relative; border-radius: 6px; overflow: hidden; }
 .row { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px; color: var(--muted); text-align: left; }

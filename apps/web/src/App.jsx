@@ -196,7 +196,7 @@ export function App() {
   return (
     <div className="app">
       <nav aria-label="作品">
-        <strong className="brand">SimpleRender</strong>
+        <button className="brand" aria-label="SimpleRender、新しい作品" onClick={() => run.select(null)}>SimpleRender</button>
         <button className={job ? "row" : "row active"} onClick={() => run.select(null)}><Icon name="add" />新しい作品</button>
         <ul>
           {jobs.map((j) => (
