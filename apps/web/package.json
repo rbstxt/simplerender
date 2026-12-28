@@ -1,0 +1,26 @@
+{
+  "name": "@simplerender/web",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "engines": "node scripts/engines.mjs",
+    "dev": "npm run engines && vite",
+    "build": "npm run engines && cf build",
+    "preview": "vite preview",
+    "deploy": "npm run engines && cf deploy"
+  },
+  "dependencies": {
+    "@simplerender/core": "1.0.0",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
+    "vite": "^8.4.6"
+  }
+}

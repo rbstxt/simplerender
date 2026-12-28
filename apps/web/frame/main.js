@@ -1,0 +1,202 @@
+/**
+ * Runs one job in a sandboxed frame: `scout` lists what a project plays, `render` makes the video.
+ * The page that opened the frame sends one message with a port and discards the frame afterwards.
+ */
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
+import { SKIP_SPRITE_RE } from "@simplerender/core/intro.js";
+import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
+import { cutSound } from "./audio.js";
+import { createPostProcessor } from "./zsmb.js";
+
+const SCOUT_SECONDS = 55;
+const SCOUT_WALL_MS = 35000;
+const SCOUT_FOUND_WALL_MS = 15000; // enough once a main track is known: the rest only refines it
+const LOAD_MS = 90000;
+
+// The engines fetch their own files by absolute path.
+let engineBase = "";
+const { fetch: realFetch } = window;
+window.fetch = (url, options) =>
+  realFetch(typeof url === "string" && /^\/(web|dist)\//.test(url) ? engineBase + url : url, options);
+
+/** Lets messages and encoder output through. Unlike timers, not slowed in background tabs. */
+const breathe = (() => {
+  const { port1, port2 } = new MessageChannel();
+  let resume = null;
+  port1.onmessage = () => resume();
+  return () => new Promise((resolve) => { resume = resolve; port2.postMessage(null); });
+})();
+
+/** Shows the page that a slow load is alive. A frame that crashed or hangs falls silent. */
+async function loadEngine(job, onSound) {
+  const started = performance.now();
+  const beat = setInterval(() => { if (performance.now() - started < LOAD_MS) job.progress({ loading: true }); }, 1000);
+  try {
+    return await openEngine(job, onSound);
+  } finally {
+    clearInterval(beat);
+  }
+}
+
+/** Resolves when the GPU has done everything asked of it so far. */
+async function gpuIdle(gl) {
+  const sync = gl?.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!sync) return;
+  gl.flush();
+  const status = () => gl.clientWaitSync(sync, 0, 0);
+  while (!gl.isContextLost() && status() === gl.TIMEOUT_EXPIRED) await breathe();
+  gl.deleteSync(sync);
+}
+
+async function openEngine(job, onSound) {
+  let ms = 0;
+  const config = {
+    ...job.config,
+    days2000Offset: DEFAULT_DAYS2000_OFFSET,
+    randomSeed: 12345,
+    maxTextureDimension: 6144,
+    projectUrl: URL.createObjectURL(new Blob([job.sb3])),
+    onSound,
+  };
+  const { fps } = config;
+  engineBase = `/engines/${job.engine}`;
+  const { load } = job.engine === "turbowarp"
+    ? await import("./turbowarp.js")
+    : await import(/* @vite-ignore */ new URL(`${engineBase}/adapter.js`, location.href).href);
+  const { player, webglRenderer } = await load(config, () => ms);
+  const gl = player.canvas.getContext("webgl2");
+  let next = 0, last = performance.now();
+  return {
+    canvas: player.canvas,
+    webglRenderer,
+    time: () => ms,
+    async stepTo(step) {
+      if (next === 0) player.greenFlag();
+      while (next <= step) {
+        ms = next++ * 1000 / fps;
+        await player.step();
+        if (player.error) throw player.error;
+        // Steps that are not captured still draw the pen. Without waits those commands pile up in
+        // the GPU, which can freeze the whole browser, and the page hears nothing.
+        if (performance.now() - last > 100) {
+          if (onSound || next <= step) {
+            await gpuIdle(gl);
+            job.progress({ seconds: ms / 1000 });
+            await breathe();
+          }
+          last = performance.now();
+        }
+      }
+    },
+    draw: () => player.draw(),
+  };
+}
+
+async function scout(job) {
+  const events = [];
+  const engine = await loadEngine(job, (e) => {
+    if (e.stop) return events.push({ tMs: engine.time(), stop: true });
+    const target = job.sounds[e.target];
+    const sound = target?.sounds[e.sound];
+    if (sound) events.push({ tMs: engine.time(), sprite: target.name, sound: sound.name, durSec: sound.duration });
+  });
+  const { fps } = job.config;
+  const started = performance.now();
+  let step = 0;
+  for (; step <= SCOUT_SECONDS * fps; step++) {
+    await engine.stepTo(step);
+    const wallMs = performance.now() - started;
+    if (wallMs > SCOUT_WALL_MS) break;
+    if (step % 16) continue;
+    // A main track that started twice shows the whole loop.
+    const music = events.filter((e) => !e.stop && e.durSec >= 2 && !SKIP_SPRITE_RE.test(e.sprite));
+    const again = music.find((e, i) => music.findIndex((o) => o.sprite === e.sprite && o.sound === e.sound) < i);
+    if (again && engine.time() >= again.tMs + 1000) break;
+    if (music.length && wallMs > SCOUT_FOUND_WALL_MS) break;
+  }
+  return { events, simulatedSec: step / fps, wallMs: performance.now() - started };
+}
+
+async function openOutput(canvas, job) {
+  const { fps, outWidth, outHeight } = job.config;
+  const quality = new Quality({ bitrate: Math.round(outWidth * outHeight * fps * 0.16), bitrateMode: "variable" });
+  const video = { quality, width: outWidth, height: outHeight, hardwareAcceleration: "prefer-hardware" };
+  if (!await canEncodeVideo("avc", video)) delete video.hardwareAcceleration;
+  if (!await canEncodeVideo("avc", video)) {
+    throw Object.assign(new Error(`H.264 ${outWidth}x${outHeight} is not supported`), { code: "no-encoder" });
+  }
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+  const picture = new CanvasSource(canvas, {
+    codec: "avc", quality, keyFrameInterval: 2, latencyMode: "quality", hardwareAcceleration: video.hardwareAcceleration,
+  });
+  output.addVideoTrack(picture, { frameRate: fps });
+  let sound = null, samples = null;
+  if (job.audio) {
+    samples = await cutSound(job.audio.bytes, job.audio);
+    const high = new Quality({ bitrate: 256000 });
+    const codec = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, quality: high }) ? "aac" : "opus";
+    sound = new AudioBufferSource({ codec, quality: high });
+    output.addAudioTrack(sound);
+  }
+  await output.start();
+  if (sound) {
+    await sound.add(samples);
+    sound.close();
+  }
+  return { output, picture };
+}
+
+async function render(job) {
+  const { fps, outWidth, outHeight } = job.config;
+  const canvas = document.getElementById("out");
+  canvas.width = outWidth;
+  canvas.height = outHeight;
+  const [engine, post] = await Promise.all([
+    loadEngine(job),
+    createPostProcessor(canvas, { width: outWidth, height: outHeight, amount: job.blur }),
+  ]);
+  if (/swiftshader|llvmpipe|basic render/i.test(engine.webglRenderer)) job.progress({ software: true });
+  const { output, picture } = await openOutput(canvas, job);
+  const first = Math.round(job.start * fps);
+  const total = Math.max(1, Math.ceil(job.duration * fps - 1e-9));
+
+  let captured = -1;
+  const capture = async (frame) => {
+    if (frame <= captured) return;
+    await engine.stepTo(first + frame);
+    engine.draw(); // same task as the copy: the canvas does not keep its picture after that
+    post.capture(engine.canvas, frame & 1);
+    captured = frame;
+  };
+  const started = performance.now();
+  let last = 0;
+  for (let i = 0; i < total; i++) {
+    await capture(i);
+    if (i === 0 && job.blur) await capture(1); // the first frame takes its motion from the second
+    post.draw(i & 1);
+    await picture.add(i / fps, 1 / fps); // waits while the encoder is full
+    const now = performance.now();
+    if (now - last > 50 || i + 1 === total) {
+      last = now;
+      job.progress({ done: i + 1, total, fps: (i + 1) / (now - started) * 1000 });
+      await breathe();
+    }
+  }
+  picture.close();
+  await output.finalize();
+  const seconds = (performance.now() - started) / 1000;
+  return { buffer: output.target.buffer, frames: total, seconds, fps: total / seconds, gpu: engine.webglRenderer };
+}
+
+window.addEventListener("message", async ({ data, ports: [port], source }) => {
+  if (source !== parent || !port) return;
+  const job = { ...data, progress: (value) => port.postMessage({ type: "progress", ...value }) };
+  try {
+    const result = await (job.type === "scout" ? scout(job) : render(job));
+    port.postMessage({ type: "done", result }, result.buffer ? [result.buffer] : []);
+  } catch (error) {
+    console.error(error);
+    port.postMessage({ type: "error", message: String(error?.message || error), code: error?.code });
+  }
+}, { once: true });
+parent.postMessage("ready", "*");

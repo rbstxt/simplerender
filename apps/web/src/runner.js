@@ -1,0 +1,221 @@
+/** The job list and the loop that works through it, one render at a time. */
+import { pickMainIntro } from "@simplerender/core/intro.js";
+import { outputLayout } from "@simplerender/core/project.js";
+import { UserError, downloadProject, openProject, prepareProject } from "./project.js";
+
+/** In the order to try them: fastest first, most faithful last. */
+export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp: "TurboWarp" };
+export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).indexOf(engine) + 1];
+export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
+export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
+export const CROPS = { auto: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
+const SILENT_MS = 45000; // longer than any engine lets one step take
+const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
+  "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
+
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original" };
+const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
+let state = { jobs: [], selected: null, settings: { ...DEFAULTS, ...saved() } };
+const listeners = new Set();
+export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const getState = () => state;
+const set = (patch) => { state = { ...state, ...patch }; for (const fn of listeners) fn(); };
+const find = (id) => state.jobs.find((j) => j.id === id);
+const update = (id, patch) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) });
+
+export const select = (id) => set({ selected: id });
+export function saveSettings(patch) {
+  set({ settings: { ...state.settings, ...patch } });
+  localStorage.setItem("settings", JSON.stringify(state.settings));
+}
+
+const downloads = new Map(); // job id -> {promise, controller}
+let current = null; // {id, abort}
+let host = null; // element that shows the renderer
+export const attachHost = (element) => { host = element; };
+
+function add(source, details) {
+  const id = crypto.randomUUID();
+  set({
+    jobs: [...state.jobs, { id, source, settings: { ...state.settings }, status: "queued", progress: 0, ...details }],
+    selected: id,
+  });
+  fetchSource(id);
+  work();
+}
+export const addIds = (ids) => ids.forEach((pid) => add({ pid }, {
+  title: pid, thumbnail: `https://uploads.scratch.mit.edu/get_image/project/${pid}_480x360.png`,
+}));
+export const addFile = (file) => add({ file }, { title: file.name.replace(/\.sb3$/i, "") });
+
+function fetchSource(id) {
+  const { source } = find(id);
+  const controller = new AbortController();
+  const promise = source.file ? openProject(source.file) : downloadProject(source.pid, {
+    signal: controller.signal,
+    onMeta: (meta) => update(id, meta),
+    onProgress: (progress) => { if (find(id)?.status === "loading") update(id, { progress }); },
+  });
+  promise.catch(() => {}); // reported when the job runs
+  downloads.set(id, { promise, controller });
+}
+
+export function remove(id) {
+  downloads.get(id)?.controller.abort();
+  downloads.delete(id);
+  if (find(id).result) URL.revokeObjectURL(find(id).result.url);
+  const at = state.jobs.findIndex((j) => j.id === id);
+  const jobs = state.jobs.filter((j) => j.id !== id);
+  set({ jobs, selected: state.selected === id ? (jobs[at] || jobs[at - 1])?.id ?? null : state.selected });
+  if (current?.id === id) current.abort();
+}
+
+export function changeJob(id, patch) {
+  const job = find(id);
+  update(id, { settings: { ...job.settings, ...patch } });
+}
+export const changePlan = (id, patch) => update(id, { plan: { ...find(id).plan, ...patch }, planEdited: true });
+export const resetPlan = (id) => update(id, { plan: find(id).autoPlan, planEdited: false });
+
+export function rerun(id, patch) {
+  const job = find(id);
+  if (current?.id === id) current.abort();
+  if (job.failedLoad) fetchSource(id);
+  update(id, { settings: { ...job.settings, ...patch }, status: "queued", error: null, notice: null, failedLoad: false });
+  work();
+}
+
+/** Runs one phase in a fresh sandboxed frame, and discards it with everything it allocated. */
+function runFrame(message, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.sandbox = "allow-scripts";
+    frame.title = "描画中の映像";
+    frame.tabIndex = -1;
+    frame.src = "/frame.html";
+    const { port1, port2 } = new MessageChannel();
+    let watchdog;
+    const settle = (fn, value) => {
+      clearTimeout(watchdog);
+      window.removeEventListener("message", ready);
+      signal.removeEventListener("abort", abort);
+      port1.close();
+      frame.remove();
+      fn(value);
+    };
+    const alive = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => settle(reject, new Error("45秒間、応答がありませんでした")), SILENT_MS);
+    };
+    const abort = () => settle(reject, signal.reason);
+    const ready = (e) => { if (e.source === frame.contentWindow) frame.contentWindow.postMessage(message, "*", [port2]); };
+    port1.onmessage = ({ data }) => {
+      alive();
+      if (data.type === "progress") onProgress(data);
+      else if (data.type === "done") settle(resolve, data.result);
+      else settle(reject, Object.assign(new Error(data.message), { code: data.code }));
+    };
+    window.addEventListener("message", ready);
+    signal.addEventListener("abort", abort);
+    alive();
+    host.append(frame);
+  });
+}
+
+async function runJob(id, signal) {
+  update(id, { status: "loading", progress: 0 });
+  let source;
+  try {
+    source = await downloads.get(id).promise;
+  } catch (error) {
+    if (!signal.aborted) update(id, { failedLoad: true });
+    throw error instanceof UserError ? error : new UserError("ダウンロードできませんでした。通信状況を確認して、再試行してください。");
+  }
+  signal.throwIfAborted();
+  const { settings } = find(id);
+  const { sb3, sounds, readsPixels, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps });
+  const { fps } = settings;
+  const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop });
+  // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
+  for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
+  const config = { ...stage, ...layout, runtimeOptions: stage.twconfig.runtimeOptions, fps, strict: true, targetNames: sounds.map((t) => t.name) };
+
+  const attempt = async (engine) => {
+    const base = { engine, sb3, sounds, config };
+    const scoutKey = `${engine}@${fps}`; // how a project plays can depend on both
+    if (find(id).scoutedWith !== scoutKey) {
+      update(id, { status: "scouting", progress: 0, activeEngine: engine });
+      const scout = await runFrame({ ...base, type: "scout", config: { ...config, renderWidth: stage.stageWidth, renderHeight: stage.stageHeight, skipPen: !readsPixels } },
+        ({ seconds }) => { if (seconds) update(id, { progress: seconds }); }, signal);
+      const assets = new Map(sounds.flatMap((t) => t.sounds.map((s) => [`${t.name}\0${s.name}`,
+        { sprite: t.name, name: s.name, path: s.file, jsonDurationSec: s.duration }])));
+      scout.files = Object.fromEntries([...assets].map(([key, { path }]) => [key, path]));
+      const autoPlan = pickMainIntro(scout, { soundAssets: assets }, { fps });
+      const job = find(id);
+      update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
+    }
+    const { plan } = find(id);
+    const track = plan.audioPath && source.files.get(plan.audioPath);
+    update(id, { status: "rendering", progress: 0, speed: 0, activeEngine: engine });
+    const result = await runFrame({
+      ...base, type: "render", blur: settings.blur, start: plan.startSec, duration: plan.durationSec,
+      audio: track && { bytes: track, offset: plan.soundStartSec - plan.startSec, duration: plan.durationSec },
+    }, ({ done, total, fps: speed, software }) => {
+      if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
+      else if (total) update(id, { progress: done / total, speed });
+    }, signal);
+    const { buffer, ...stats } = result;
+    const old = find(id).result;
+    if (old) URL.revokeObjectURL(old.url);
+    update(id, { status: "done", result: {
+      ...stats, engine, settings, plan, size: buffer.byteLength, width: layout.outWidth, height: layout.outHeight,
+      url: URL.createObjectURL(new Blob([buffer], { type: "video/mp4" })),
+    } });
+  };
+
+  const missing = source.missing.length ? `Scratch側で素材が${source.missing.length}個欠けています。` : "";
+  if (missing) update(id, { notice: missing });
+  for (let engine = settings.engine, failed = []; ;) {
+    try {
+      return await attempt(engine);
+    } catch (error) {
+      const next = nextEngine(engine);
+      if (signal.aborted || FINAL[error.code] || !next) throw error;
+      console.warn(`${engine} failed, using ${next}:`, error);
+      failed.push(ENGINES[engine]);
+      update(id, { notice: `${missing}${failed.join("と")}では描画できなかったため、${ENGINES[next]}に切り替えました。`, noticeDetail: error.message });
+      engine = next;
+    }
+  }
+}
+
+async function work() {
+  if (current) return;
+  const job = state.jobs.find((j) => j.status === "queued");
+  if (!job) return;
+  const controller = new AbortController();
+  current = { id: job.id, abort: () => controller.abort(new Error("cancelled")) };
+  try {
+    await runJob(job.id, controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted && find(job.id)) {
+      update(job.id, {
+        status: "error",
+        error: error instanceof UserError ? error.message : FINAL[error.code] || "描画できませんでした。",
+        errorDetail: error instanceof UserError || FINAL[error.code] ? null : error.message,
+      });
+    }
+  }
+  current = null;
+  work();
+}
+
+export function cancel(id) {
+  update(id, { status: find(id).result ? "done" : "stopped" });
+  if (current?.id === id) current.abort();
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (state.jobs.some((j) => ["queued", "loading", "scouting", "rendering"].includes(j.status) || (j.result && !j.saved))) e.preventDefault();
+});
+export const markSaved = (id) => update(id, { saved: true });

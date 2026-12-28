@@ -1,0 +1,115 @@
+/** TurboWarp with the same interface as engines/<name>/adapter.js. Mirrors src/harness.html. */
+import { seedRandom } from "./random.js";
+
+export async function load(config, time) {
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/engines/turbowarp/scaffolding.js";
+    script.crossOrigin = "anonymous";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("TurboWarp could not be downloaded"));
+    document.head.append(script);
+  });
+  seedRandom(config.randomSeed);
+
+  // Pictures larger than FP16 range would otherwise lose precision on some GPUs.
+  for (const { prototype } of [WebGLRenderingContext, WebGL2RenderingContext]) {
+    const { shaderSource } = prototype;
+    prototype.shaderSource = function (shader, source) {
+      shaderSource.call(this, shader, source.replace(/precision\s+mediump\s+float\s*;/g, "precision highp float;"));
+    };
+  }
+  Object.defineProperty(window, "devicePixelRatio", { get: () => 1 });
+
+  const scaffolding = new window.Scaffolding.Scaffolding();
+  Object.assign(scaffolding, {
+    width: config.stageWidth, height: config.stageHeight, resizeMode: "preserve-ratio",
+    editableLists: false, shouldConnectPeripherals: false, usePackagedRuntime: false,
+  });
+  scaffolding.setup();
+  scaffolding.appendTo(document.getElementById("stage"));
+  const { vm, renderer } = scaffolding;
+  const { runtime } = vm;
+  const settle = () => {
+    vm.setFramerate(config.fps);
+    vm.setTurboMode(false);
+    vm.setInterpolation(false);
+    if (config.runtimeOptions) vm.setRuntimeOptions(config.runtimeOptions);
+    renderer.setMaxTextureDimension(config.maxTextureDimension);
+    renderer.setUseHighQualityRender(true);
+    renderer.resize(config.renderWidth, config.renderHeight);
+  };
+  settle();
+  vm.setCompilerOptions({ enabled: true, warpTimer: false });
+  runtime.currentMSecs = 0;
+  runtime.updateCurrentMSecs = function () { this.currentMSecs = time(); };
+  runtime.on("QUESTION", (q) => { if (q !== null) queueMicrotask(() => runtime.emit("ANSWER", "")); });
+  await vm.loadProject(await (await fetch(config.projectUrl)).arrayBuffer());
+  settle(); // the project's own settings were just applied
+
+  const deadline = performance.now() + 60000;
+  const loading = () => renderer._allSkins.some((s) => s && "_svgImageLoaded" in s && s._size?.[0] > 0 && s._size[1] > 0 && !s._svgImageLoaded);
+  while (loading()) {
+    if (performance.now() > deadline) throw new Error("TurboWarp: costumes did not load");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  // Sounds are silent here and last as long as the project says, in virtual time.
+  let pending = [];
+  runtime.targets.forEach((target) => {
+    const bank = target.sprite.soundBank;
+    if (!bank) return;
+    bank.playSound = (_target, soundId) => {
+      const sound = target.sprite.sounds.findIndex((s) => s.soundId === soundId);
+      const { sampleCount = 0, rate = 0 } = target.sprite.sounds[sound] || {};
+      config.onSound?.({ target: config.targetNames.indexOf(target.sprite.name), sound });
+      return new Promise((resolve) => pending.push({ end: time() + (rate ? sampleCount / rate * 1000 : 0), resolve }));
+    };
+    bank.stopAllSounds = () => {
+      config.onSound?.({ stop: true });
+      for (const s of pending.splice(0)) s.resolve();
+    };
+  });
+
+  // Costumes keep one texture per size they were drawn at: drop those not used for a while.
+  let frame = 0;
+  for (const skin of renderer._allSkins) {
+    if (!skin || !("_scaledMIPs" in skin)) continue;
+    const { getTexture } = skin;
+    skin.getTexture = function (scale) { this.lastUsed = frame; return getTexture.call(this, scale); };
+  }
+  const evict = () => {
+    for (const skin of renderer._allSkins) {
+      if (skin?._scaledMIPs?.length && frame - (skin.lastUsed || 0) > 60) skin.resetMIPs();
+    }
+  };
+
+  const { gl } = renderer;
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  const draw = renderer.draw.bind(renderer);
+  renderer.draw = () => {}; // the VM draws on every step; only captured frames are needed
+  if (config.skipPen) for (const method of ["penStamp", "penLine", "penPoint", "penClear"]) renderer[method] = () => {};
+  return {
+    webglRenderer: gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+    player: {
+      canvas: renderer.canvas,
+      error: null,
+      greenFlag() { vm.greenFlag(); },
+      async step() {
+        const now = time();
+        const due = pending.filter((s) => s.end <= now + 1e-6);
+        if (due.length) {
+          pending = pending.filter((s) => !due.includes(s));
+          for (const s of due) s.resolve();
+          await null;
+          await null;
+        }
+        runtime._step();
+      },
+      draw() {
+        if (++frame % 60 === 0) evict();
+        draw();
+      },
+    },
+  };
+}
