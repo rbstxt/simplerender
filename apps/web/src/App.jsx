@@ -96,7 +96,7 @@ function Home({ settings }) {
       <h1>Scratchのイントロを動画にする</h1>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="composer url">
-          <input type="text" inputMode="url" autoFocus autoComplete="off" spellCheck="false" value={text} aria-label="作品のURL" aria-invalid={invalid} aria-describedby="hint"
+          <input type="text" inputMode="url" autoFocus autoComplete="off" spellCheck="false" value={text} aria-label="作品のURL" aria-invalid={invalid} aria-describedby={invalid ? "hint" : undefined}
             placeholder="https://scratch.mit.edu/projects/…"
             onChange={(e) => { setText(e.target.value); setInvalid(false); }}
             onPaste={(e) => { // a one-line box would join pasted lines into one broken URL
@@ -115,9 +115,7 @@ function Home({ settings }) {
           <input ref={picker} type="file" accept=".sb3" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
       </form>
-      <p id="hint" className={invalid ? "hint bad" : "hint"} role={invalid ? "alert" : undefined}>
-        {invalid ? "作品のURLか番号が見つかりません。ScratchかTurboWarpなどの作品ページのURLを貼ってください。" : "TurboWarp、FastWarp、TurboTurboWarpのURLも使えます。複数まとめて貼れます。sb3ファイルはドロップしても開けます。"}
-      </p>
+      {invalid && <p id="hint" className="hint bad" role="alert">作品のURLか番号が見つかりません。ScratchかTurboWarpなどの作品ページのURLを貼ってください。</p>}
     </div>
   );
 }

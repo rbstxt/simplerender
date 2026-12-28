@@ -155,13 +155,13 @@ async function runJob(id, signal) {
       update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
     }
     const { plan } = find(id);
-    const track = plan.audioPath && source.files.get(plan.audioPath);
     update(id, { status: "rendering", progress: 0, speed: 0, activeEngine: engine });
     const result = await runFrame({
       ...base, type: "render", blur: settings.blur, start: plan.startSec, duration: plan.durationSec,
-      audio: track && { bytes: track, offset: plan.soundStartSec - plan.startSec, duration: plan.durationSec },
-    }, ({ done, total, fps: speed, software }) => {
-      if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
+      soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
+    }, ({ done, total, fps: speed, software, lostSounds }) => {
+      if (lostSounds) update(id, { notice: `${missing}音を${lostSounds}個読み込めなかったため、その音は入っていません。` });
+      else if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
       else if (total) update(id, { progress: done / total, speed });
     }, signal);
     const { buffer, ...stats } = result;

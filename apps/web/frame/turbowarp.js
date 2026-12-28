@@ -1,6 +1,22 @@
 /** TurboWarp with the same interface as engines/<name>/adapter.js. Mirrors src/harness.html. */
 import { seedRandom } from "./random.js";
 
+// A stamp is drawn through a viewport as large as its costume. GPUs cap that size, and a capped one shrinks
+// the picture, so lines that belong far outside the stage show up in it. Draw only the part on the stage.
+function limitStamps(renderer) {
+  const { penStamp } = renderer;
+  const limit = Math.min(...renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS));
+  renderer.penStamp = function (penSkin, id) {
+    const drawable = this._allDrawables[id];
+    const whole = this.offscreenTouching;
+    if (whole && drawable?.skin?.isMetricsReady()) {
+      const { width, height } = drawable.getFastBounds();
+      this.offscreenTouching = Math.max(width, height) * this._allSkins[penSkin].renderQuality < limit - 2;
+    }
+    try { return penStamp.call(this, penSkin, id); } finally { this.offscreenTouching = whole; }
+  };
+}
+
 export async function load(config, time) {
   await new Promise((resolve, reject) => {
     const script = document.createElement("script");
@@ -59,12 +75,17 @@ export async function load(config, time) {
   runtime.targets.forEach((target) => {
     const bank = target.sprite.soundBank;
     if (!bank) return;
-    bank.playSound = (_target, soundId) => {
-      const sound = target.sprite.sounds.findIndex((s) => s.soundId === soundId);
+    const sprite = config.targetNames.indexOf(target.sprite.name);
+    const find = (soundId) => target.sprite.sounds.findIndex((s) => s.soundId === soundId);
+    const state = (voice) => ({ voice, volume: voice.volume, pitch: voice.soundEffects?.pitch || 0, pan: voice.soundEffects?.pan || 0 });
+    bank.playSound = (voice, soundId) => {
+      const sound = find(soundId);
       const { sampleCount = 0, rate = 0 } = target.sprite.sounds[sound] || {};
-      config.onSound?.({ target: config.targetNames.indexOf(target.sprite.name), sound });
+      config.onSound?.({ target: sprite, sound, ...state(voice) });
       return new Promise((resolve) => pending.push({ end: time() + (rate ? sampleCount / rate * 1000 : 0), resolve }));
     };
+    bank.setEffects = (voice) => config.onSound?.(state(voice));
+    bank.stop = (_voice, soundId) => config.onSound?.({ stop: true, target: sprite, sound: find(soundId) });
     bank.stopAllSounds = () => {
       config.onSound?.({ stop: true });
       for (const s of pending.splice(0)) s.resolve();
@@ -84,6 +105,7 @@ export async function load(config, time) {
     }
   };
 
+  limitStamps(renderer);
   const { gl } = renderer;
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const draw = renderer.draw.bind(renderer);

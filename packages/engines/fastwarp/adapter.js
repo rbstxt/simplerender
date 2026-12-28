@@ -32,12 +32,25 @@ function virtualizeDate(now) {
   }
 }
 
-// Reports what is played, for finding the main intro. Scripts wait for sounds in virtual time.
+// Reports what is heard. Scripts wait for sounds in virtual time.
 class LoggedAudio extends HostAudio {
   constructor(options, onSound) { super(options); this.onSound = onSound; }
   play(target, spriteIndex, soundIndex) {
-    this.onSound?.({target: spriteIndex, sound: soundIndex});
+    this.onSound?.({target: spriteIndex, sound: soundIndex, ...this.state(target)});
     return super.play(target, spriteIndex, soundIndex);
+  }
+  state(target) {
+    const {pitch = 0, pan = 0} = target.soundEffects || {};
+    return {voice: target, volume: target.volume, pitch, pan};
+  }
+  updateTarget(target) { this.onSound?.(this.state(target)); super.updateTarget(target); }
+  stopTarget(target) {
+    for (const player of this.players) {
+      if (player.target !== target || !player.waiting) continue;
+      const [sprite, sound] = player.key.split(":").map(Number);
+      this.onSound?.({stop: true, target: sprite, sound});
+    }
+    super.stopTarget(target);
   }
   stopAll() { this.onSound?.({stop: true}); super.stopAll(); }
 }

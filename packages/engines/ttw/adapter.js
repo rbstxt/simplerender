@@ -20,6 +20,26 @@ function nameByText(blocks) {
   }
 }
 
+// A stamp is drawn through a viewport as large as its costume. GPUs cap that size, and a capped one shrinks
+// the picture, so lines that belong far outside the stage show up in it. Draw only the part on the stage.
+function limitStamps(renderer) {
+  const {each} = renderer, LEFT = 20, SIZE = 24; // web/render.js: STAMP numbers each, bounds from the 20th
+  const limit = Math.min(...renderer.gl.getParameter(renderer.gl.MAX_VIEWPORT_DIMS));
+  renderer.each = function (f, i, n, tex, up) {
+    const k = this.penK, edges = [-this.W / 2, this.W / 2, -this.H / 2, this.H / 2];
+    let copy = null;
+    for (let c = 0; c < n; c++) {
+      const j = i + c * SIZE + LEFT;
+      if (Math.max(f[j + 1] - f[j], f[j + 3] - f[j + 2]) * k < limit - 2) continue;
+      copy ||= f.slice(i, i + n * SIZE); // the engine compares its own list with the next frame's
+      const at = c * SIZE + LEFT;
+      copy[at] = Math.max(f[j], edges[0]); copy[at + 1] = Math.min(f[j + 1], edges[1]);
+      copy[at + 2] = Math.max(f[j + 2], edges[2]); copy[at + 3] = Math.min(f[j + 3], edges[3]);
+    }
+    return copy ? each.call(this, copy, 0, n, tex, up) : each.call(this, f, i, n, tex, up);
+  };
+}
+
 export async function load(config, time) {
   const [module, files] = await Promise.all([
     WebAssembly.compileStreaming(fetch(new URL("./dist/ttw.wasm", import.meta.url))),
@@ -42,12 +62,12 @@ export async function load(config, time) {
   canvas.width = config.renderWidth;
   canvas.height = config.renderHeight;
   const now = () => 946684800000 + config.days2000Offset * 86400000 + time();
-  const report = (id, ptr) => {
+  const report = (id, ptr, volume, pitch, pan) => {
     const file = player.core.info.sounds[id];
     const has = t => (t?.sounds || []).findIndex(s => (s.md5ext || s.assetId + "." + s.dataFormat) === file);
     let target = readState(player.core, true).find(s => s.ptr === ptr)?.sprite ?? -1;
     if (has(project.targets[target]) < 0) target = project.targets.findIndex(t => has(t) >= 0);
-    config.onSound({target, sound: has(project.targets[target])});
+    config.onSound({target, sound: has(project.targets[target]), voice: ptr, volume, pitch, pan});
   };
   const player = await Player.load(module, files, canvas, {
     audio: false, rehearse: 0,
@@ -61,13 +81,14 @@ export async function load(config, time) {
       },
       // Finding the main intro needs no picture, unless scripts look at its pixels.
       ...(config.skipPen && {js_pen_lines() {}, js_pen_stamps() {}, js_pen_clear() {}, js_pen_again: () => 1, js_pen_settle() {}}),
-      js_sound(cmd) { if (!cmd) config.onSound?.({stop: true}); },
-      js_play(id, target, volume, pitch) {
-        if (config.onSound) report(id, target);
+      js_sound(cmd, voice, volume, pitch, pan) { config.onSound?.(cmd ? {voice, volume, pitch, pan} : {stop: true}); },
+      js_play(id, target, volume, pitch, pan) {
+        if (config.onSound) report(id, target, volume, pitch, pan);
         return (lengths.get(player.core.info.sounds[id]) || 0) / 2 ** (pitch / 120);
       },
     },
   });
+  limitStamps(player.renderer);
   player.rt.seed(config.randomSeed >>> 0, 2, 3, 4);
   const draw = player.draw.bind(player);
   player.draw = () => { player.renderer.invalidate(); draw(); };

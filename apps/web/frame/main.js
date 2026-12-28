@@ -5,7 +5,7 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
 import { SKIP_SPRITE_RE } from "@simplerender/core/intro.js";
 import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
-import { cutSound } from "./audio.js";
+import { mixSounds } from "./audio.js";
 import { createPostProcessor } from "./zsmb.js";
 
 const SCOUT_SECONDS = 55;
@@ -56,7 +56,7 @@ async function openEngine(job, onSound) {
     randomSeed: 12345,
     maxTextureDimension: 6144,
     projectUrl: URL.createObjectURL(new Blob([job.sb3])),
-    onSound,
+    onSound: (e) => onSound(e, ms),
   };
   const { fps } = config;
   engineBase = `/engines/${job.engine}`;
@@ -79,7 +79,7 @@ async function openEngine(job, onSound) {
         // Steps that are not captured still draw the pen. Without waits those commands pile up in
         // the GPU, which can freeze the whole browser, and the page hears nothing.
         if (performance.now() - last > 100) {
-          if (onSound || next <= step) {
+          if (job.type === "scout" || next <= step) {
             await gpuIdle(gl);
             job.progress({ seconds: ms / 1000 });
             await breathe();
@@ -94,11 +94,11 @@ async function openEngine(job, onSound) {
 
 async function scout(job) {
   const events = [];
-  const engine = await loadEngine(job, (e) => {
-    if (e.stop) return events.push({ tMs: engine.time(), stop: true });
+  const engine = await loadEngine(job, (e, tMs) => {
+    if (e.stop) return e.sound === undefined && events.push({ tMs, stop: true });
     const target = job.sounds[e.target];
     const sound = target?.sounds[e.sound];
-    if (sound) events.push({ tMs: engine.time(), sprite: target.name, sound: sound.name, durSec: sound.duration });
+    if (sound) events.push({ tMs, sprite: target.name, sound: sound.name, durSec: sound.duration });
   });
   const { fps } = job.config;
   const started = performance.now();
@@ -130,20 +130,15 @@ async function openOutput(canvas, job) {
     codec: "avc", quality, keyFrameInterval: 2, latencyMode: "quality", hardwareAcceleration: video.hardwareAcceleration,
   });
   output.addVideoTrack(picture, { frameRate: fps });
-  let sound = null, samples = null;
-  if (job.audio) {
-    samples = await cutSound(job.audio.bytes, job.audio);
+  let sound = null;
+  if (job.sounds.some((t) => t.sounds.length)) {
     const high = new Quality({ bitrate: 256000 });
     const codec = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, quality: high }) ? "aac" : "opus";
     sound = new AudioBufferSource({ codec, quality: high });
     output.addAudioTrack(sound);
   }
   await output.start();
-  if (sound) {
-    await sound.add(samples);
-    sound.close();
-  }
-  return { output, picture };
+  return { output, picture, sound };
 }
 
 async function render(job) {
@@ -151,12 +146,13 @@ async function render(job) {
   const canvas = document.getElementById("out");
   canvas.width = outWidth;
   canvas.height = outHeight;
+  const heard = [];
   const [engine, post] = await Promise.all([
-    loadEngine(job),
+    loadEngine(job, (e, tMs) => heard.push({ ...e, at: tMs / 1000 })),
     createPostProcessor(canvas, { width: outWidth, height: outHeight, amount: job.blur }),
   ]);
   if (/swiftshader|llvmpipe|basic render/i.test(engine.webglRenderer)) job.progress({ software: true });
-  const { output, picture } = await openOutput(canvas, job);
+  const { output, picture, sound } = await openOutput(canvas, job);
   const first = Math.round(job.start * fps);
   const total = Math.max(1, Math.ceil(job.duration * fps - 1e-9));
 
@@ -183,6 +179,16 @@ async function render(job) {
     }
   }
   picture.close();
+  if (sound) {
+    const fileOf = ({ target, sound: at }) => job.sounds[target]?.sounds[at];
+    let lost = 0;
+    await sound.add(await mixSounds(heard, {
+      start: first / fps, duration: total / fps,
+      load: (voice) => job.soundFiles.get(fileOf(voice)?.file),
+      onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
+    }));
+    sound.close();
+  }
   await output.finalize();
   const seconds = (performance.now() - started) / 1000;
   return { buffer: output.target.buffer, frames: total, seconds, fps: total / seconds, gpu: engine.webglRenderer };

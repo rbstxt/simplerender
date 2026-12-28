@@ -20,6 +20,8 @@ export function Timeline({ job, disabled }) {
   const sounds = plays(scout);
   const lanes = [...new Set(sounds.map((s) => `${s.sprite}\0${s.sound}`))];
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
+  const inRange = (s) => s.start < to && s.end > from;
+  const songs = [...new Set(sounds.filter(inRange).map((s) => s.sound))];
   const length = Math.max(scout.simulatedSec, to, 1);
   const x = (s) => `${(s / length) * 100}%`;
 
@@ -55,7 +57,7 @@ export function Timeline({ job, disabled }) {
       <div className="track" ref={track} style={{ "--lanes": Math.max(1, lanes.length) }}>
         {sounds.map((s) => (
           <button key={`${s.tMs}${s.sprite}${s.sound}`} className="sound" disabled={disabled}
-            data-used={s.sprite === plan.sprite && s.sound === plan.sound}
+            data-used={inRange(s)}
             style={{ left: x(s.start), width: x(s.shown - s.start), "--lane": lanes.indexOf(`${s.sprite}\0${s.sound}`) }}
             title={`${s.sound}（${s.sprite}）を書き出す`} onClick={() => choose(s)}>
             <span>{s.sound}</span>
@@ -67,7 +69,7 @@ export function Timeline({ job, disabled }) {
       </div>
       <p>
         <span>{clock(from)}から{clock(to)}まで（{plan.durationSec.toFixed(1)}秒）</span>
-        <span>{plan.sound ? `曲は${plan.sound}` : "音なし"}</span>
+        <span>{songs.length ? `入る音は${songs.join("、")}` : "音なし"}</span>
         {job.planEdited && !disabled && <button className="link" onClick={() => resetPlan(job.id)}>自動判定に戻す</button>}
       </p>
     </div>
