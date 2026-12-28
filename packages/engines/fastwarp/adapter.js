@@ -59,16 +59,17 @@ class LoggedAudio extends HostAudio {
 function sharpen(renderer, svgDetail, uploadTexture) {
   const {gl} = renderer;
   const detail = svgDetail(gl, {
-    upload(canvas) {
+    upload(picture) {
       renderer.costumes.onSpare?.();
-      return uploadTexture(gl, canvas);
+      return uploadTexture(gl, picture);
     },
-    remove({texture}) {
-      renderer.costumes.onDeleteTexture?.(texture);
-      gl.deleteTexture(texture);
-    },
+    release({texture}) { renderer.costumes.onDeleteTexture?.(texture); },
   });
-  const {_addInstance, _drawStamps} = renderer;
+  const {_addInstance, _drawStamps, _consumePen} = renderer;
+  renderer._consumePen = function (v, cmdPtr) {
+    if (v.i32[(cmdPtr >>> 2) + 9]) detail.clearPen();
+    return _consumePen.call(this, v, cmdPtr);
+  };
   renderer._addInstance = function (state) {
     const {costume, variant, nearest, affine: a} = state;
     if (costume.type === "bitmap" || !state.fbScaleX || state.fx[6] < 0.0019 || (state === this._stampState && !detail.stamps)) {
@@ -76,7 +77,7 @@ function sharpen(renderer, svgDetail, uploadTexture) {
     }
     const entry = detail.find({
       image: costume.source, width: costume.width, height: costume.height, pixels: state.fbScaleX,
-      matrix: [a.m0, a.m1, a.m4, a.m5, a.m12, a.m13], scale: costume.maxTextureScale, effects: state.mask,
+      matrix: [a.m0, a.m1, a.m4, a.m5, a.m12, a.m13], scale: costume.maxTextureScale, effects: state.mask, stamp: state === this._stampState,
     });
     if (!entry) return _addInstance.call(this, state);
     // As in CostumeStore._store: where the whole costume would lie in the texture, and the part that is there.
@@ -94,18 +95,35 @@ function sharpen(renderer, svgDetail, uploadTexture) {
       state.nearest = nearest;
     }
   };
-  // Stamps are usually prepared in WebAssembly, past the function above. Those that need it take the other way.
+  // Stamps are usually prepared in WebAssembly, past the function above. Only those that need it take the slower way.
+  const FEW = 8;
   if (detail.stamps) renderer._drawStamps = function (v, ptr, first, count) {
-    const {rt} = this, {costumes} = this.costumes, {f32} = v;
+    const {rt} = this, {costumes} = this.costumes;
+    const views = () => (rt ? this._memoryViews(rt.memory) : v); // the memory can grow while drawing
+    let {f32} = v;
+    const draw = (from, to, slow) => {
+      if (from === to) return;
+      if (slow) this.rt = null;
+      try { _drawStamps.call(this, views(), ptr, first + from, to - from); } finally { this.rt = rt; }
+      ({f32} = views());
+    };
+    let done = 0, from = -1, to = 0; // stamps from..to go the slow way
     for (let n = 0, i = (ptr >>> 2) + first * 16; n < count; n++, i += 16) {
       const costume = costumes[Math.round(f32[i])];
-      if (!costume || costume.type === "bitmap" || Math.abs(f32[i + 4]) * this.penQuality / 100 <= costume.maxTextureScale) continue;
-      this.rt = null;
-      break;
+      if (!costume || costume.type === "bitmap" || !detail.wants(Math.abs(f32[i + 4]) * this.penQuality / 100, costume.maxTextureScale)) continue;
+      if (from >= 0 && n - to > FEW) {
+        draw(done, from); draw(from, to, true);
+        done = to; from = n;
+      } else if (from < 0) from = n;
+      to = n + 1;
     }
-    try { return _drawStamps.call(this, v, ptr, first, count); } finally { this.rt = rt; }
+    if (from >= 0) { draw(done, from); draw(from, to, true); done = to; }
+    draw(done, count);
   };
-  return () => detail.tick();
+  return () => {
+    if (detail.unfinished()) renderer.penLost = true; // as when a picture was not open yet
+    detail.tick();
+  };
 }
 
 export async function load(config, time) {
@@ -117,6 +135,13 @@ export async function load(config, time) {
     reset.apply(this, args);
     this.costumes.maxTextureDimension =
       Math.min(config.maxTextureDimension || 6144, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE));
+    // Images have a new address each. The text tells which ones show the same drawing.
+    const {_svgCostume} = this.costumes;
+    if (config.svgDetail) this.costumes._svgCostume = function (text, ...rest) {
+      const costume = _svgCostume.call(this, text, ...rest);
+      costume.source.svgText = text;
+      return costume;
+    };
   };
   const blob = await (await fetch(config.projectUrl || "/__scratch/project.sb3")).blob();
   const {runtime, info, missing} = await loadSB3File(blob, {

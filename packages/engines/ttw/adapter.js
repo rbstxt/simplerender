@@ -41,12 +41,17 @@ function limitStamps(renderer) {
 }
 
 // Draws the visible part of an enlarged SVG costume finely. The finer picture is given to the renderer as one more costume.
-function sharpen(renderer, svgDetail, matrixOf) {
-  const ITEM = 20, STAMP = 24; // web/render.js: kind, costume, effects, nearest, matrix from the 4th, ghost the 16th
+function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
+  const ITEM = 20, STAMP = 24, SPARE = 31; // web/render.js: kind, costume, effects, nearest, matrix from the 4th, ghost the 16th, size the 19th
   const {gl} = renderer, free = [];
   const detail = svgDetail(gl, {
-    upload: canvas => renderer.texture(canvas),
-    remove({texture, id}) {
+    upload(picture) {
+      gl.activeTexture(gl.TEXTURE0 + SPARE);
+      const texture = uploadTexture(gl, picture);
+      renderer.spare = texture;
+      return Object.assign(texture, {w: picture.width, h: picture.height, solid: undefined, seen: 0, asked: false, ink: null});
+    },
+    release({texture, id}) {
       if (id !== undefined) {
         delete renderer._skins[id]; delete renderer.slots[id];
         free.push(id);
@@ -54,18 +59,19 @@ function sharpen(renderer, svgDetail, matrixOf) {
       if (renderer.units[texture.unit] === texture) renderer.units[texture.unit] = null;
       if (renderer.spare === texture) renderer.spare = null;
       if (texture.query) gl.deleteQuery(texture.query);
-      gl.deleteTexture(texture);
+      texture.query = null;
     },
     // Pen commands can wait several frames before they are drawn.
     inUse: () => renderer.queue.flatMap(c => c.tex || c.binds?.map(b => b[1]) || []),
   });
   const replace = (f, at, count, size, pixels) => {
+    const stamp = size === STAMP;
     let copy = null;
     for (let n = 0, i = at; n < count; n++, i += size) {
       const skin = f[i] === 0 ? renderer._skins[f[i + 1]] : null;
-      if (!skin?.svg || !skin.img || (f[i + 2] & 64 && f[i + 16] === 0)) continue;
+      if (!skin?.svg || !skin.img || !detail.wants(f[i + 19] * pixels / 100, skin.max) || (f[i + 2] & 64 && f[i + 16] === 0)) continue;
       const matrix = f.slice(i + 4, i + 10);
-      const entry = detail.find({image: skin.img, width: skin.w, height: skin.h, matrix, pixels, scale: skin.max, effects: f[i + 2]});
+      const entry = detail.find({image: skin.img, width: skin.w, height: skin.h, matrix, pixels, scale: skin.max, effects: f[i + 2], stamp});
       if (!entry) continue;
       if (entry.id === undefined) {
         entry.id = free.pop() ?? renderer._skins.length;
@@ -79,7 +85,8 @@ function sharpen(renderer, svgDetail, matrixOf) {
     }
     return copy;
   };
-  const {draw, penStamps} = renderer;
+  const {draw, penStamps, penClear} = renderer;
+  renderer.penClear = function () { detail.clearPen(); penClear.call(this); };
   renderer.draw = function (f, ptr, count) {
     const copy = replace(f, ptr >>> 2, count, ITEM, this.canvas.width / this.W);
     return copy ? draw.call(this, copy, 0, count) : draw.call(this, f, ptr, count);
@@ -88,7 +95,10 @@ function sharpen(renderer, svgDetail, matrixOf) {
     const copy = replace(f, i, n, STAMP, this.penK);
     return copy ? penStamps.call(this, copy, 0, n) : penStamps.call(this, f, i, n);
   };
-  return () => detail.tick();
+  return () => {
+    if (detail.unfinished()) forgetPen();
+    detail.tick();
+  };
 }
 
 export async function load(config, time) {
@@ -141,7 +151,7 @@ export async function load(config, time) {
   });
   limitStamps(player.renderer);
   if (config.svgDetail) {
-    const tick = sharpen(player.renderer, config.svgDetail, config.matrixOf), step = player.step.bind(player);
+    const tick = sharpen(player.renderer, () => player.rt.pen_resize(player.renderer.penW, player.renderer.penH), config), step = player.step.bind(player);
     player.step = () => { tick(); step(); };
   }
   player.rt.seed(config.randomSeed >>> 0, 2, 3, 4);

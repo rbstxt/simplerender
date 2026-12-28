@@ -64,7 +64,7 @@ async function openEngine(job, onSound) {
     Object.assign(config, { matrixOf, uploadTexture, svgDetail: createSvgDetail({
       ...config, stamps: !job.readsColors, time: () => ms,
       // What is drawn long before the video is almost always wiped before it starts.
-      fromMs: job.start * 1000 - 2000,
+      fromMs: job.start * 1000 - 250,
     }) });
   }
   const { fps } = config;

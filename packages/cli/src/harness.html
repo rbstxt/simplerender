@@ -592,7 +592,7 @@
         Object.assign(config, { matrixOf, uploadTexture, sharpenTurboWarp, svgDetail: createSvgDetail({
           ...config, stamps: !config.readsColors, time: () => gVirtualMs,
           // What is drawn long before the video is almost always wiped before it starts.
-          fromMs: config.startMs - 2000,
+          fromMs: config.startMs - 250,
         }) });
       }
       if (config.engine) {
