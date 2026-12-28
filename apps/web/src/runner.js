@@ -17,7 +17,7 @@ const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
   "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoSave: true };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
 let state = { jobs: [], selected: null, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
@@ -32,6 +32,11 @@ export function saveSettings(patch) {
   set({ settings: { ...state.settings, ...patch } });
   localStorage.setItem("settings", JSON.stringify(state.settings));
 }
+
+export const isBusy = (job) => ["queued", "loading", "scouting", "rendering"].includes(job.status);
+/** Whether removing it, or closing the page, loses work. */
+export const isUnsaved = (job) => isBusy(job) || Boolean(job.result && !job.saved);
+export const fileName = (job) => job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro";
 
 const downloads = new Map(); // job id -> {promise, controller}
 let current = null; // {id, abort}
@@ -62,11 +67,11 @@ async function describe() {
   }
   describing = false;
 }
-const fileName = (url) => { try { return decodeURIComponent(new URL(url).pathname.split("/").at(-1)).replace(/\.(sb3|json)$/i, ""); } catch { return ""; } };
+const nameOf = (url) => { try { return decodeURIComponent(new URL(url).pathname.split("/").at(-1)).replace(/\.(sb3|json)$/i, ""); } catch { return ""; } };
 /** `projects`: as from links.js. `ready`: they wait until the visitor starts them. */
 export const addProjects = (projects, options) => add(projects.map(({ fps, title, author, ...source }) => ({
   source, fps, author, titled: Boolean(title),
-  title: title || (source.url ? fileName(source.url) || "リンク先の作品" : isShare(source.pid) ? "Placeholderの作品" : source.pid),
+  title: title || (source.url ? nameOf(source.url) || "リンク先の作品" : isShare(source.pid) ? "Placeholderの作品" : source.pid),
   thumbnail: !source.pid || isShare(source.pid) ? null : `https://uploads.scratch.mit.edu/get_image/project/${source.pid}_480x360.png`,
 })), options);
 export const addFiles = (files) => add(files.map((file) => ({ source: { file }, title: file.name.replace(/\.sb3$/i, "") })));
@@ -83,15 +88,20 @@ function fetchSource(id) {
   downloads.set(id, { promise, controller });
 }
 
-export function remove(id) {
-  downloads.get(id)?.controller.abort();
-  downloads.delete(id);
-  if (find(id).result) URL.revokeObjectURL(find(id).result.url);
-  const at = state.jobs.findIndex((j) => j.id === id);
-  const jobs = state.jobs.filter((j) => j.id !== id);
-  set({ jobs, selected: state.selected === id ? (jobs[at] || jobs[at - 1])?.id ?? null : state.selected });
-  if (current?.id === id) current.abort();
+export function removeAll(ids) {
+  const gone = new Set(ids);
+  const kept = (j) => !gone.has(j.id);
+  for (const { id, result } of state.jobs.filter((j) => gone.has(j.id))) {
+    downloads.get(id)?.controller.abort();
+    downloads.delete(id);
+    if (result) URL.revokeObjectURL(result.url);
+  }
+  const at = state.jobs.findIndex((j) => j.id === state.selected);
+  const next = kept({ id: state.selected }) ? state.selected : (state.jobs.slice(at).find(kept) ?? state.jobs.slice(0, at).findLast(kept))?.id ?? null;
+  set({ jobs: state.jobs.filter(kept), selected: next });
+  if (gone.has(current?.id)) current.abort();
 }
+export const remove = (id) => removeAll([id]);
 
 export function changeJob(id, patch) {
   const job = find(id);
@@ -223,10 +233,11 @@ async function runJob(id, signal) {
     const { buffer, ...stats } = result;
     const old = find(id).result;
     if (old) URL.revokeObjectURL(old.url);
-    update(id, { status: "done", result: {
+    update(id, { status: "done", saved: false, result: {
       ...stats, engine, settings, plan, size: buffer.byteLength, width: layout.outWidth, height: layout.outHeight,
       url: URL.createObjectURL(new Blob([buffer], { type: "video/mp4" })),
     } });
+    if (state.settings.autoSave) save(id);
   };
 
   const missing = source.missing.length ? `Scratch側で素材が${source.missing.length}個欠けています。` : "";
@@ -285,6 +296,11 @@ export function cancel(id) {
 }
 
 window.addEventListener("beforeunload", (e) => {
-  if (state.jobs.some((j) => ["queued", "loading", "scouting", "rendering"].includes(j.status) || (j.result && !j.saved))) e.preventDefault();
+  if (state.jobs.some(isUnsaved)) e.preventDefault();
 });
+function save(id) {
+  const job = find(id);
+  Object.assign(document.createElement("a"), { href: job.result.url, download: `${fileName(job)}.mp4` }).click();
+  markSaved(id);
+}
 export const markSaved = (id) => update(id, { saved: true });

@@ -23,7 +23,7 @@ function Zoom({ value, onChange }) {
     setText(null);
   };
   return (
-    <label className="select zoom" title="中央を基準に拡大し、はみ出した端を切ります">
+    <label className="select zoom">
       <span>拡大</span>
       <span className="percent"><input type="number" min="100" max="400" value={text ?? value} onChange={(e) => setText(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />%</span>
@@ -54,6 +54,8 @@ export function Settings({ value, onChange }) {
         <Select named label="背景" value={fixed ? value.background : "custom"} options={BACKGROUNDS}
           onChange={(b) => onChange({ background: b === "custom" ? "#ff00ff" : b })} />
         {!fixed && <label className="select"><span>背景色</span><input type="color" value={value.background} onChange={(e) => onChange({ background: e.target.value })} /></label>}
+        <Select named label="自動ダウンロード" value={run.getState().settings.autoSave ? "on" : "off"} onChange={(v) => run.saveSettings({ autoSave: v === "on" })}
+          options={[["on", "オン"], ["off", "オフ"]]} />
       </div>
     </>
   );

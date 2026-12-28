@@ -9,6 +9,13 @@ export const keyed = (key) => ({ "data-key": key, "aria-keyshortcuts": isCommand
 export const keyText = (key) => (isCommand(key) && !MAC ? `Ctrl ${key.at(-1)}` : key);
 export const Key = ({ children }) => <kbd aria-hidden="true" data-always={isCommand(children) || undefined}>{keyText(children)}</kbd>;
 
+/** Browsers also draw the focus ring after clicks and shortcuts. It only helps while moving with Tab. */
+export function watchFocus() {
+  const show = (on) => document.documentElement.toggleAttribute("data-tabbing", on);
+  window.addEventListener("pointerdown", () => show(false), true);
+  window.addEventListener("keydown", (e) => { if (e.key === "Tab") show(true); else if (/^[a-z[\]]$/i.test(e.key)) show(false); }, true);
+}
+
 export function pressKey(e) {
   if (e.defaultPrevented || e.altKey || e.repeat || e.isComposing || document.fullscreenElement) return;
   const command = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;

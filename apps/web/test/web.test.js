@@ -152,7 +152,7 @@ test("the relay describes a project from both versions of Placeholder, and passe
 test("a project's address describes it to link previews", async (t) => {
   let project = { title: '</title><script>"$&', description: `${"あ".repeat(300)}`, instructions: "" };
   t.mock.method(globalThis, "fetch", async () => (project ? Response.json(project) : new Response(null, { status: 404 })));
-  const index = "<head><title>SimpleRender</title></head>";
+  const index = '<head><meta property="og:title" content="SimpleRender">\n<meta name="twitter:card" content="x"><title>SimpleRender</title></head>';
   const env = { ASSETS: { fetch: async () => new Response(index) }, PROJECT_LIMIT: { limit: async () => ({ success: true }) } };
   const page = async (path) => (await relay.fetch(new Request(`https://render.example${path}`), env)).text();
   const html = await page("/1386375516");
@@ -160,6 +160,7 @@ test("a project's address describes it to link previews", async (t) => {
   assert.ok(html.includes(`property="og:description" content="${"あ".repeat(199)}…"`));
   assert.ok(html.includes("/1386375516_480x360.png"));
   assert.ok(!html.includes("<script>"));
+  assert.equal(html.match(/og:title|twitter:card/g).length, 2);
   assert.equal(await page("/other"), index);
   project = null;
   assert.equal(await page("/1386375516"), index);

@@ -129,6 +129,7 @@ async function page(request, env) {
   }).filter(([, value]) => value).map(([name, value]) => `<meta property="${name}" content="${escape(value)}">`);
   tags.push(`<meta name="twitter:card" content="${project.image ? "summary_large_image" : "summary"}">`);
   const html = (await index.text())
+    .replace(/ *<meta (?:property="og:|name="twitter:)[^>]*>\n?/g, "") // those of the start page
     .replace(/<title>[^<]*<\/title>/, () => `<title>${escape(title)} - SimpleRender</title>`)
     .replace("</head>", () => `  ${tags.join("\n  ")}\n</head>`);
   return new Response(html, { headers: {

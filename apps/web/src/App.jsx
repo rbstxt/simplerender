@@ -4,12 +4,11 @@ import { Key, keyed, pressKey } from "./Key.jsx";
 import { Picker } from "./Picker.jsx";
 import { Player } from "./Player.jsx";
 import { Settings } from "./Settings.jsx";
+import { Sidebar } from "./Sidebar.jsx";
 import { Timeline } from "./Timeline.jsx";
 import { readLinks } from "./links.js";
 import { pageOf } from "./project.js";
 import * as run from "./runner.js";
-
-const BUSY = ["queued", "loading", "scouting", "rendering"];
 
 function statusText(job) {
   switch (job.status) {
@@ -20,7 +19,7 @@ function statusText(job) {
     case "rendering": return job.before ? `本編の手前を再生中（${job.before.toFixed(0)}秒 / ${job.plan.startSec.toFixed(0)}秒）` : `描画中 ${Math.round(job.progress * 100)}%`;
     case "stopped": return "中止しました";
     case "error": return "失敗";
-    default: return `${run.ENGINES[job.result.engine]}、${run.SIZES[job.result.height] ?? job.result.height} ${job.result.settings.fps}fps`;
+    default: return `${run.SIZES[job.result.height] ?? job.result.height} ${job.result.settings.fps}fps`;
   }
 }
 
@@ -47,7 +46,7 @@ function Home({ settings, add }) {
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="composer url">
           <textarea rows={Math.min(12, lines)} inputMode="url" enterKeyHint="go" autoFocus autoComplete="off" spellCheck="false" value={text}
-            aria-label="作品、ユーザー、スタジオのURLか@ユーザー名" aria-invalid={Boolean(problem)} aria-describedby="hint" placeholder="https://scratch.mit.edu/projects/…"
+            aria-label="作品、ユーザー、スタジオのURLか@ユーザー名" aria-invalid={Boolean(problem)} aria-describedby={problem ? "problem" : undefined} placeholder="https://scratch.mit.edu/projects/…"
             onChange={(e) => { setText(e.target.value); setProblem(null); }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) submit(); } }} />
           {projects.length > 1 && <span className="count">{projects.length}作品</span>}
@@ -60,19 +59,17 @@ function Home({ settings, add }) {
           <input ref={picker} type="file" accept=".sb3" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
       </form>
-      {problem ? <p id="hint" className="hint bad" role="alert">{problem}</p>
-        : <p id="hint" className="hint">Shift+Enterで改行して、まとめて追加できます。ユーザー（@名前）やスタジオのリンクからは作品を選べます。</p>}
+      {problem && <p id="problem" className="hint bad" role="alert">{problem}</p>}
     </div>
   );
 }
 
-const fileName = (job) => job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro";
 const same = (a, b) => a && b && Object.keys(a).every((k) => a[k] === b[k]);
 
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)}MB`;
 
 function JobBar({ job }) {
-  const busy = BUSY.includes(job.status);
+  const busy = run.isBusy(job);
   const used = job.result;
   const next = used && run.nextEngine(used.engine);
   const changed = !used || !same(job.settings, used.settings) || job.plan !== used.plan;
@@ -88,7 +85,7 @@ function JobBar({ job }) {
               {next && <span className="advice">{used.engine === "ttw" ? "描画がおかしいときは" : "それでも安定しないときは"}
                 <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{run.ENGINES[next]}で描き直す</button> <Key>E</Key></span>}
               {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{used ? "描き直す" : "描画する"}<Key>R</Key></button>}
-              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存・{megabytes(used.size)}<Key>S</Key></a>}
+              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存・{megabytes(used.size)}<Key>S</Key></a>}
             </>}
       </div>
     </section>
@@ -99,7 +96,7 @@ function Stage({ job }) {
   if (!job) return null;
   if (job.status === "rendering") return <progress value={job.progress} aria-label="描画の進み具合" />;
   if (job.status === "done") {
-    return <Player key={job.result.url} src={job.result.url} fps={job.result.settings.fps} frames={job.result.frames} name={fileName(job)} />;
+    return <Player key={job.result.url} src={job.result.url} fps={job.result.settings.fps} frames={job.result.frames} name={run.fileName(job)} />;
   }
   if (job.status === "ready") {
     return (
@@ -137,7 +134,6 @@ export function App() {
   const { jobs, selected, settings } = useSyncExternalStore(run.subscribe, run.getState);
   const job = jobs.find((j) => j.id === selected);
   const [dropping, setDropping] = useState(false);
-  const at = jobs.indexOf(job);
   const [lists, setLists] = useState(null);
   /** Starts the projects that text links to, and lets the visitor choose from users and studios. */
   const add = (text) => {
@@ -149,7 +145,6 @@ export function App() {
     }
     return found.projects.length + found.lists.length > 0;
   };
-  const neighbor = (j) => ({ [at - 1]: "[", [at + 1]: "]" })[jobs.indexOf(j)];
 
   useEffect(() => {
     const paste = (e) => {
@@ -170,29 +165,7 @@ export function App() {
 
   return (
     <div className="app">
-      <nav aria-label="作品">
-        <button className="brand" aria-label="SimpleRender、新しい作品" onClick={() => { setLists(null); run.select(null); }}>SimpleRender</button>
-        <button className={job ? "row" : "row active"} {...keyed("N")} onClick={() => { setLists(null); run.select(null); document.querySelector(".url textarea")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
-        <ul>
-          {jobs.map((j) => (
-            <li key={j.id} className={j === job ? "active" : ""}>
-              <button className="row" aria-current={j === job} {...(neighbor(j) && keyed(neighbor(j)))} onClick={() => run.select(j.id)}>
-                {j.thumbnail ? <img src={j.thumbnail} alt="" /> : <span className="thumb" />}
-                <span className="name">{j.title}<small className={j.status === "error" ? "bad" : ""}>{statusText(j)}</small></span>
-                {neighbor(j) && <Key>{neighbor(j)}</Key>}
-              </button>
-              <button className="quiet square remove" aria-label={`${j.title}を一覧から消す`} title="一覧から消す" onClick={() => run.remove(j.id)}><Icon name="close" /></button>
-              {BUSY.includes(j.status) && j.status !== "queued" && <i style={{ scale: `${j.status === "rendering" ? j.progress : 0} 1` }} />}
-            </li>
-          ))}
-        </ul>
-        <footer>
-          <a href="https://github.com/rbstxt/simplerender">GitHub</a>
-          <a href="https://github.com/TurboTurboWarp/1">TurboTurboWarp</a>
-          <a href="https://github.com/rbstxt/fastwarp">FastWarp</a>
-          <a href="https://github.com/TurboWarp/scaffolding">TurboWarp</a>
-        </footer>
-      </nav>
+      <Sidebar jobs={jobs} selected={job?.id} statusText={statusText} onNew={() => { setLists(null); run.select(null); }} />
       <main className={job ? "" : lists ? "empty picking" : "empty"}>
         {job && (
           <header>

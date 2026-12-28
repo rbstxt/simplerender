@@ -25,6 +25,7 @@ button, select, .button { font: inherit; color: inherit; border: 0; background: 
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; min-height: 28px; white-space: nowrap; }
 button:not(:disabled), select:not(:disabled), .button { cursor: pointer; }
 :focus-visible { outline: 2px solid light-dark(#3b5cf6, #7698fd); outline-offset: 1px; }
+html:not([data-tabbing]) :focus-visible { outline: 0; }
 .icon { width: 16px; height: 16px; flex: none; }
 .square { width: 28px; padding: 0; }
 .quiet { color: var(--muted); }
@@ -43,7 +44,19 @@ body:has(:is(input[type="text"], input[type="number"], input[type="search"], tex
 .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100dvh; padding: 8px 8px 8px 0; }
 nav { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px; min-height: 0; }
 .brand { align-self: flex-start; padding: 6px 8px 4px; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; }
-nav ul { flex: 1; overflow-y: auto; min-height: 0; }
+.sections { flex: 1; overflow-y: auto; min-height: 0; margin-top: 12px; scrollbar-width: thin; }
+.sections section + section { margin-top: 18px; }
+.sections ul { display: grid; gap: 3px; margin-top: 3px; }
+.head { position: relative; display: flex; align-items: center; height: 28px; border-radius: 6px; }
+.head:hover { background: var(--hover); }
+.fold { flex: 1; justify-content: flex-start; padding: 4px 8px; color: var(--muted); }
+.head:hover .fold { color: var(--text); }
+.fold small { padding: 0 5px; font-size: 11px; line-height: 16px; border-radius: 8px; background: var(--active); font-variant-numeric: tabular-nums; }
+.head .clear { opacity: 0; margin-right: 6px; }
+.head:hover .clear, .clear:focus-visible, .clear.asking { opacity: 1; }
+.clear.asking { width: auto; padding: 4px 8px; }
+.clear.all { align-self: flex-start; padding: 4px 8px; }
+@media (hover: none) { .head .clear { opacity: 1; } }
 nav li { position: relative; border-radius: 6px; overflow: hidden; }
 .row { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px; color: var(--muted); text-align: left; }
 .row:hover { background: var(--hover); }
@@ -195,7 +208,9 @@ input[type="checkbox"]:indeterminate::after { content: ""; width: 8px; height: 2
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; }
   nav { flex-direction: row; overflow-x: auto; }
   nav > .row { width: auto; }
-  nav ul { display: flex; flex: none; overflow: visible; }
+  .sections, .sections ul { display: flex; flex: none; gap: 8px; margin: 0; overflow: visible; }
+  .sections section { display: flex; margin: 0 !important; }
+  .clear.all { flex: none; align-self: center; }
   nav li { width: 180px; }
   nav footer, .brand { display: none; }
   main { border-width: 1px 0 0; border-radius: 0; padding: 12px; }
