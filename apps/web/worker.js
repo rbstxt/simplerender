@@ -8,9 +8,16 @@
  *   /share/projects/ID          project.json
  *   /share/projects/ID/info     {title, assets: {file name: SHA-256}}
  *   /share/assets/SHA-256       one costume or sound
+ *
+ * /scratch lists projects on Scratch, whose API answers only its own site:
+ *   /scratch/users/NAME?offset=0      what a user shares, newest first
+ *   /scratch/studios/ID?offset=0      what is in a studio
+ * Answers {title, projects: [{id, title, author, shared, views}], next}, where `next` is the following offset or null.
  */
 const SITE = "https://share.turbowarp.org";
 const ROUTE = /^\/share\/(?:projects\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/info)?|assets\/([0-9a-f]{64}))$/;
+const LIST = /^\/scratch\/(users\/[\w-]{1,30}|studios\/\d{1,12})$/;
+const LIST_PAGE = 40; // the most Scratch gives at once
 const PAGE = /^\/(?:(\d+)|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))\/?$/;
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'" };
 
@@ -30,7 +37,8 @@ async function describe(project, response) {
   return Response.json({ title, assets: await list.json() }, { headers: HEADERS });
 }
 
-const HOUR = 3600;
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const YEAR = 365 * DAY;
 /** Fetches, keeping good answers at Cloudflare for `seconds`. Failures are never kept. */
@@ -46,11 +54,41 @@ const visitor = (request) => {
   return ip.includes(":") ? ip.split(":", 4).join(":") : ip;
 };
 
+/** Lists change at any time, so they are only kept long enough for reloading and paging. */
+async function list(request, env, path) {
+  const { searchParams } = new URL(request.url);
+  const offset = Number(searchParams.get("offset") ?? 0);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 10000 || offset % LIST_PAGE) return fail(400);
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin") return fail(403);
+  if (!(await env.LIST_LIMIT.limit({ key: visitor(request) })).success) return fail(429, { "Retry-After": "10" });
+
+  const api = `https://api.scratch.mit.edu/${path}`;
+  const signal = AbortSignal.timeout(10000);
+  const isStudio = path.startsWith("studios");
+  const [response, studio] = await Promise.all([
+    ask(`${api}/projects?limit=${LIST_PAGE}&offset=${offset}`, MINUTE, signal),
+    isStudio && !offset ? ask(api, MINUTE, signal) : null,
+  ]).catch(() => []);
+  const failed = !response ? 504 : [response, studio].find((r) => r && !r.ok)?.status;
+  if (failed) {
+    await Promise.all([response?.body?.cancel(), studio?.body?.cancel()]);
+    return fail(failed === 404 || failed === 504 ? failed : 502);
+  }
+  const found = await response.json();
+  const title = isStudio ? (await studio?.json())?.title : path.split("/")[1];
+  return Response.json({
+    title,
+    projects: found.map((p) => ({ id: String(p.id), title: p.title, author: p.username, shared: p.history?.shared, views: p.stats?.views })),
+    next: found.length === LIST_PAGE && offset < 10000 ? offset + LIST_PAGE : null,
+  }, { headers: { ...HEADERS, "Cache-Control": `private, max-age=${MINUTE}` } });
+}
+
 /** Title, description and thumbnail, or null when the project cannot be read in time. */
 async function preview(number, uuid) {
   try {
     const signal = AbortSignal.timeout(4000);
-    const response = await ask(uuid ? `${SITE}/projects/${uuid}` : `https://trampoline.turbowarp.org/api/projects/${number}`, HOUR, signal);
+    const response = await ask(uuid ? `${SITE}/projects/${uuid}` : `https://trampoline.turbowarp.org/api/projects/${number}`, 5 * MINUTE, signal);
     if (!response.ok) {
       await response.body?.cancel();
       return null;
@@ -101,6 +139,11 @@ async function page(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/scratch/")) {
+      const [, path] = pathname.match(LIST) ?? [];
+      if (!path) return fail(404);
+      return request.method === "GET" ? list(request, env, path) : fail(405, { Allow: "GET" });
+    }
     if (!pathname.startsWith("/share/")) return page(request, env);
     const [, project, info, asset] = pathname.match(ROUTE) ?? [];
     if (!project && !asset) return fail(404);
@@ -111,8 +154,8 @@ export default {
     // An asset is named after its own content, so it can be kept for good. A project never changes
     // but can be deleted, and its title can be edited.
     const response = asset ? await ask(`${SITE}/api/assets/${asset}`, YEAR)
-      : info ? await ask(`${SITE}/projects/${project}`, HOUR)
-      : await ask(`${SITE}/api/projects/${project}`, DAY);
+      : info ? await ask(`${SITE}/projects/${project}`, 5 * MINUTE)
+      : await ask(`${SITE}/api/projects/${project}`, HOUR);
     if (!response.ok) {
       await response.body?.cancel();
       return fail(response.status);

@@ -6,7 +6,7 @@ const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const HELP = [
   ["Space　K", "再生と一時停止"], [",　.", "1コマ戻る、進む"], ["←　→", "5秒戻る、進む"], ["Shift + ←　→", "1秒戻る、進む"],
   ["J　L", "10秒戻る、進む"], ["0〜9", "全体の0〜90%へ移動"], ["Home　End", "最初、最後へ移動"], ["↑　↓", "音量"],
-  ["M", "消音"], ["<　>", "再生速度"], ["F", "全画面"], ["?", "この一覧"],
+  ["M", "消音"], ["<　>", "再生速度"], ["F", "全画面"], ["C", "この画面を画像で保存"], ["?", "この一覧"],
   ["N", "新しい作品"], ["[　]", "前の作品、次の作品"], ["S", "保存"], ["R", "描き直す"], ["E", "別のエンジンで描き直す"], ["X", "描画を中止"],
   ["Z", "範囲を自動判定に戻す"], ["Q　P　B", "画質、FPS、ブラー"], ["G", "その他の設定"], [keyText("⌘O"), "sb3を開く（新しい作品の画面）"],
 ];
@@ -17,7 +17,7 @@ const clock = (s) => {
 };
 const loadVolume = () => { try { return { volume: 1, muted: false, ...JSON.parse(localStorage.getItem("volume")) }; } catch { return { volume: 1, muted: false }; } };
 
-export function Player({ src, fps, frames }) {
+export function Player({ src, fps, frames, name }) {
   const duration = frames / fps;
   const box = useRef(), video = useRef(), bar = useRef(), time = useRef(), tip = useRef(), help = useRef();
   const wanted = useRef(null); // where to go once the seek under way is done
@@ -54,6 +54,19 @@ export function Player({ src, fps, frames }) {
   };
   const toggle = () => { if (video.current.paused) video.current.play().catch(() => {}); else video.current.pause(); };
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else box.current.requestFullscreen?.().catch(() => {}); };
+  const capture = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.current.videoWidth;
+    canvas.height = video.current.videoHeight;
+    if (!canvas.width) return;
+    canvas.getContext("2d").drawImage(video.current, 0, 0);
+    const at = clock(video.current.currentTime).replace(":", "-");
+    canvas.toBlob((blob) => {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name} ${at}.png` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    });
+  };
   const changeVolume = (volume) => setSound({ volume: clamp(Math.round(volume * 100) / 100, 0, 1), muted: false });
   const mute = () => setSound((s) => (s.volume ? { ...s, muted: !s.muted } : { volume: 1, muted: false }));
   const changeSpeed = (n) => setSpeed((s) => SPEEDS[clamp(SPEEDS.indexOf(s) + n, 0, SPEEDS.length - 1)]);
@@ -67,10 +80,10 @@ export function Player({ src, fps, frames }) {
     " ": toggle, k: toggle, ",": () => step(-1), ".": () => step(1), j: () => seek(now() - 10), l: () => seek(now() + 10),
     arrowleft: (e) => seek(now() - (e.shiftKey ? 1 : 5)), arrowright: (e) => seek(now() + (e.shiftKey ? 1 : 5)),
     arrowup: () => changeVolume(sound.volume + 0.05), arrowdown: () => changeVolume(sound.volume - 0.05),
-    home: () => seek(0), end: () => seek(duration), m: mute, f: fullscreen, "<": () => changeSpeed(-1), ">": () => changeSpeed(1),
+    home: () => seek(0), end: () => seek(duration), m: mute, f: fullscreen, c: capture, "<": () => changeSpeed(-1), ">": () => changeSpeed(1),
     "?": () => help.current.togglePopover(),
   };
-  const once = new Set([" ", "k", "m", "f", "?"]);
+  const once = new Set([" ", "k", "m", "f", "c", "?"]);
   const press = useRef();
   press.current = (e, tabbed) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
@@ -154,6 +167,7 @@ export function Player({ src, fps, frames }) {
             {SPEEDS.map((s) => <option key={s} value={s}>{s}倍</option>)}
           </select>
         </label>
+        {button("camera", "この画面を画像で保存（C）", capture)}
         {button("keys", "キー操作の一覧（?）", undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
         {button(full ? "shrink" : "expand", full ? "全画面を終わる（F）" : "全画面（F）", fullscreen)}
       </div>

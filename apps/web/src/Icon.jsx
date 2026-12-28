@@ -5,6 +5,8 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   settings: "M2 5h6M12 5h2M2 11h2M8 11h6M8 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 11a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   save: "M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10",
+  camera: "M2 5h2.8l1-1.8h4.4l1 1.8H14v8H2zM5.8 8.8a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0",
+  search: "M3 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M10 10l3.5 3.5",
   play: "M5 3v10l8-5z",
   pause: "M5.5 3.5v9M10.5 3.5v9",
   previous: "M11.5 4v8L6 8zM4 4v8",

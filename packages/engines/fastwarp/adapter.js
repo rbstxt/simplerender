@@ -143,7 +143,7 @@ export async function load(config, time) {
   const {runtime, info, missing} = await loadSB3File(blob, {
     renderer,
     audio: new LoggedAudio({headless: true, now}, config.onSound),
-    env: {now, random: seededRandom(config.randomSeed), username: () => "", online: () => true, log() {}},
+    env: {now, random: seededRandom(config.randomSeed), username: () => config.username ?? "", online: () => true, log() {}},
     config: {...config.runtimeOptions, width: config.stageWidth, height: config.stageHeight,
       framerate: config.fps, hq: true, turbo: false, interpolation: false, quickWaits: true},
   });

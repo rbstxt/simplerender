@@ -1,0 +1,92 @@
+/** Reads links: to projects, with the parameters TurboWarp has, and to the pages of users and studios on Scratch. */
+const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const END = "[^\\s<>\"'、。」）]*";
+const NUMBER = /(?<![\w/.#=&?%-])(?<number>\d{4,})(?![\w.-])/.source;
+const LINK = new RegExp([
+  `(?:https?://)?share\\.turbowarp\\.org/(?:api/)?projects/(?<share>${UUID})`,
+  "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/projects/(?<scratch>\\d+)",
+  "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/users/(?<user>[\\w-]+)",
+  "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/studios/(?<studio>\\d+)",
+  `(?<player>(?:https?://)?(?:(?:[\\w-]+\\.)?(?:turbowarp|fastwarp)\\.org|ttw\\.kobajin\\.com|render\\.1zworks\\.com)/${END})`,
+  NUMBER,
+].join("|"), "g");
+
+const amount = (text, max) => { const n = Number(text); return text && n >= 0 ? Math.min(n, max) : undefined; };
+
+/**
+ * The project a player's address asks for, or null: /ID, /#ID or ?project_url=, with
+ * token, project_title, fps, 60fps, size, username, clones, offscreen and limitless as in TurboWarp.
+ * Its other parameters make no difference to a video, or would load code from elsewhere.
+ * @returns {{address: string, pid?: string, url?: string, token?: string, title?: string, fps?: number, options: object}}
+ */
+export function projectAt(address) {
+  let url;
+  try {
+    url = new URL(/^https?:/.test(address) ? address : `https://${address}`);
+  } catch {
+    return null;
+  }
+  const { searchParams: query, pathname, hash } = url;
+  const inHash = hash.match(/^#(\d+)(?:\?(.*))?$/);
+  const inPath = pathname.match(new RegExp(`^/(\\d+|${UUID})(?:/(?:editor|fullscreen|embed))?/?$`));
+  let pid = inPath?.[1] ?? inHash?.[1], file = query.get("project_url")?.trim();
+  const used = new URLSearchParams();
+  const take = (name) => {
+    const value = query.get(name);
+    if (value !== null) used.set(name, value);
+    return value;
+  };
+  if (pid) file = null;
+  else if (file) {
+    if (!/^(?:https?|data):/.test(file)) file = `https://${file}`;
+    if (!URL.canParse(file)) return null;
+    // These have no need to be read as a file: other sites cannot.
+    pid = file.match(new RegExp(`^https://share\\.turbowarp\\.org/(?:api/)?projects/(${UUID})`))?.[1];
+    if (!pid) used.set("project_url", file);
+  } else return null;
+
+  const token = take("token") ?? new URLSearchParams(inHash?.[2]).get("token");
+  if (token) used.set("token", token);
+  const title = (!pid && take("project_title")) || undefined;
+  const fps = amount(take("fps"), Infinity) ?? (take("60fps") !== null ? 60 : undefined);
+  const [, width, height] = take("size")?.match(/^(\d+)\D(\d+)$/)?.map(Number) ?? [];
+  const username = take("username") ?? undefined;
+  const maxClones = amount(take("clones"), 1e9);
+  const runtimeOptions = {
+    ...(maxClones !== undefined && { maxClones }),
+    ...(take("offscreen") !== null && { fencing: false }),
+    ...(take("limitless") !== null && { miscLimits: false }),
+  };
+  const options = {
+    ...(username !== undefined && { username }),
+    ...(width >= 1 && height >= 1 && width <= 4096 && height <= 4096 && { size: [width, height] }),
+    ...(Object.keys(runtimeOptions).length && { runtimeOptions }),
+  };
+  const search = used.toString().replace(/=(?=&|$)/g, "");
+  return {
+    address: `/${pid ?? ""}${search && `?${search}`}`,
+    ...(pid ? { pid } : { url: file }), ...(token && { token }), ...(title && { title }), ...(fps && { fps }), options,
+  };
+}
+
+/**
+ * Finds every project, user and studio in pasted text: links, or bare numbers of projects.
+ * `unread`: the first line that looks like a link but is none of these, counted from 1.
+ */
+export function readLinks(text) {
+  const projects = new Map(), lists = new Map();
+  let unread = null;
+  text.split("\n").forEach((line, i) => {
+    let found = false;
+    for (const { groups } of line.matchAll(LINK)) {
+      const { share, scratch, user, studio, player, number } = groups, pid = share ?? scratch ?? number;
+      const list = user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : null;
+      const project = list ? null : player ? projectAt(player) : { address: `/${pid}`, pid, options: {} };
+      if (list) lists.set(`${list.kind}/${list.id.toLowerCase()}`, list);
+      if (project) projects.set(project.address, project);
+      found ||= Boolean(list || project);
+    }
+    if (!found && /^\S+$|https?:/.test(line.trim())) unread ??= i + 1;
+  });
+  return { projects: [...projects.values()], lists: [...lists.values()], unread };
+}

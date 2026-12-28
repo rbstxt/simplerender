@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon.jsx";
 import { Key, keyed, pressKey } from "./Key.jsx";
+import { Picker } from "./Picker.jsx";
 import { Player } from "./Player.jsx";
+import { Settings } from "./Settings.jsx";
 import { Timeline } from "./Timeline.jsx";
-import { pageOf, projectIds } from "./project.js";
+import { readLinks } from "./links.js";
+import { pageOf } from "./project.js";
 import * as run from "./runner.js";
 
 const BUSY = ["queued", "loading", "scouting", "rendering"];
 
 function statusText(job) {
   switch (job.status) {
+    case "ready": return "開始前";
     case "queued": return "順番待ち";
     case "loading": return `素材を取得中 ${Math.round(job.progress * 100)}%`;
     case "scouting": return !job.progress ? "作品を読み込んでいます" : `本編を探しています（${job.progress.toFixed(0)}秒まで確認）`;
@@ -20,98 +24,34 @@ function statusText(job) {
   }
 }
 
-function add(text) {
-  const ids = projectIds(text);
-  run.addIds(ids);
-  return ids.length > 0;
-}
 function addFiles(files) {
   const projects = [...files].filter((f) => /\.sb3$/i.test(f.name));
-  projects.forEach(run.addFile);
+  run.addFiles(projects);
   return projects.length > 0;
 }
 
-function Select({ label, named, hotkey, value, onChange, options }) {
-  return (
-    <label className="select">
-      <span className={named ? "" : "sr-only"}>{label}</span>
-      <select value={value} title={label} {...(hotkey && keyed(hotkey))} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
-      {hotkey && <Key>{hotkey}</Key>}
-    </label>
-  );
-}
-
-/** Zooming in cuts the black edges some projects draw inside their own picture. */
-function Zoom({ value, onChange }) {
-  const [text, setText] = useState(null);
-  const commit = () => {
-    const zoom = Math.min(400, Math.max(100, Math.round(Number(text)) || 100));
-    if (text !== null && zoom !== value) onChange(zoom);
-    setText(null);
-  };
-  return (
-    <label className="select zoom" title="中央を基準に拡大し、はみ出した端を切ります">
-      <span>拡大</span>
-      <span className="percent"><input type="number" min="100" max="400" value={text ?? value} onChange={(e) => setText(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />%</span>
-    </label>
-  );
-}
-
-const BACKGROUNDS = [["original", "そのまま"], ["#00ff00", "グリーンバック"], ["#0000ff", "ブルーバック"], ["custom", "色を選ぶ"]];
-
-function Settings({ value, onChange }) {
-  const fixed = BACKGROUNDS.some(([key]) => key === value.background);
-  const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
-  return (
-    <>
-      <Select label="画質" hotkey="Q" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
-      <Select label="FPS" hotkey="P" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
-      <Select label="モーションブラー" hotkey="B" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
-        options={[[0, "ブラーなし"], [0.25, "ブラー弱"], [0.5, "ブラー標準"], [1, "ブラー強"]]} />
-      <button type="button" className="quiet more" {...keyed("G")} popoverTarget="more-settings" data-changed={changed}
-        title="その他の設定" aria-label={changed ? "その他の設定（変更あり）" : "その他の設定"}><Icon name="settings" /><Key>G</Key></button>
-      <div id="more-settings" popover="auto" role="group" aria-label="その他の設定">
-        <Select named label="エンジン" value={value.engine} onChange={(engine) => onChange({ engine })} options={Object.entries(run.ENGINES)} />
-        <Select named label="入れる音" value={value.sounds} onChange={(sounds) => onChange({ sounds })} options={Object.entries(run.SOUNDS)} />
-        <Select named label="切り抜き" value={value.crop} onChange={(crop) => onChange({ crop })} options={Object.entries(run.CROPS)} />
-        <Select named label="SVGアップスケール" value={value.svgUpscale ? "on" : "off"} onChange={(v) => onChange({ svgUpscale: v === "on" })}
-          options={[["on", "オン"], ["off", "オフ"]]} />
-        <Zoom value={value.zoom} onChange={(zoom) => onChange({ zoom })} />
-        <Select named label="背景" value={fixed ? value.background : "custom"} options={BACKGROUNDS}
-          onChange={(b) => onChange({ background: b === "custom" ? "#ff00ff" : b })} />
-        {!fixed && <label className="select"><span>背景色</span><input type="color" value={value.background} onChange={(e) => onChange({ background: e.target.value })} /></label>}
-      </div>
-    </>
-  );
-}
-
-function Home({ settings }) {
+function Home({ settings, add }) {
   const [text, setText] = useState("");
-  const [invalid, setInvalid] = useState(false);
+  const [problem, setProblem] = useState(null);
   const picker = useRef();
+  const { projects, lists } = readLinks(text);
+  const lines = text.split("\n").length;
   const submit = () => {
-    if (add(text)) setText("");
-    else setInvalid(true);
+    const { unread } = readLinks(text);
+    if (unread) setProblem(lines > 1 ? `${unread}行目を読み取れません。ScratchかTurboWarpなどのリンクか、作品の番号にしてください。` : "リンクを読み取れません。ScratchかTurboWarpなどのリンクか、作品の番号を貼ってください。");
+    else if (!add(text)) setProblem("作品のリンクか番号を貼ってください。");
   };
   return (
     <div className="home">
       <h1>Scratchのイントロを動画にする</h1>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="composer url">
-          <input type="text" inputMode="url" autoFocus autoComplete="off" spellCheck="false" value={text} aria-label="作品のURL" aria-invalid={invalid} aria-describedby={invalid ? "hint" : undefined}
-            placeholder="https://scratch.mit.edu/projects/…"
-            onChange={(e) => { setText(e.target.value); setInvalid(false); }}
-            onPaste={(e) => { // a one-line box would join pasted lines into one broken URL
-              const lines = e.clipboardData.getData("text");
-              if (!/\n/.test(lines.trim())) return;
-              e.preventDefault();
-              setText(`${text} ${lines}`.trim().replace(/\s+/g, " "));
-              setInvalid(false);
-            }} />
-          <button className="primary square" title="動画にする" aria-label="動画にする" disabled={!text.trim()}><Icon name="up" /></button>
+          <textarea rows={Math.min(12, lines)} inputMode="url" enterKeyHint="go" autoFocus autoComplete="off" spellCheck="false" value={text}
+            aria-label="作品、ユーザー、スタジオのURL" aria-invalid={Boolean(problem)} aria-describedby="hint" placeholder="https://scratch.mit.edu/projects/…"
+            onChange={(e) => { setText(e.target.value); setProblem(null); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) submit(); } }} />
+          {projects.length > 1 && <span className="count">{projects.length}作品</span>}
+          <button className="primary square" title={lists.length ? "作品を選ぶ" : "動画にする"} aria-label={lists.length ? "作品を選ぶ" : "動画にする"} disabled={!text.trim()}><Icon name="up" /></button>
         </div>
         <div className="bar">
           <Settings value={settings} onChange={run.saveSettings} />
@@ -120,11 +60,13 @@ function Home({ settings }) {
           <input ref={picker} type="file" accept=".sb3" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
       </form>
-      {invalid && <p id="hint" className="hint bad" role="alert">作品のURLか番号が見つかりません。ScratchかTurboWarpなどの作品ページのURLを貼ってください。</p>}
+      {problem ? <p id="hint" className="hint bad" role="alert">{problem}</p>
+        : <p id="hint" className="hint">Shift+Enterで改行して、まとめて追加できます。ユーザーやスタジオのリンクからは作品を選べます。</p>}
     </div>
   );
 }
 
+const fileName = (job) => job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro";
 const same = (a, b) => a && b && Object.keys(a).every((k) => a[k] === b[k]);
 
 function JobBar({ job }) {
@@ -144,7 +86,7 @@ function JobBar({ job }) {
               {next && <span className="advice">{used.engine === "ttw" ? "描画がおかしいときは" : "それでも安定しないときは"}
                 <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{run.ENGINES[next]}で描き直す</button> <Key>E</Key></span>}
               {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{used ? "描き直す" : "描画する"}<Key>R</Key></button>}
-              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro"}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存<Key>S</Key></a>}
+              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存<Key>S</Key></a>}
             </>}
       </div>
     </section>
@@ -155,7 +97,19 @@ function Stage({ job }) {
   if (!job) return null;
   if (job.status === "rendering") return <progress value={job.progress} aria-label="描画の進み具合" />;
   if (job.status === "done") {
-    return <Player key={job.result.url} src={job.result.url} fps={job.result.settings.fps} frames={job.result.frames} />;
+    return <Player key={job.result.url} src={job.result.url} fps={job.result.settings.fps} frames={job.result.frames} name={fileName(job)} />;
+  }
+  if (job.status === "ready") {
+    return (
+      <button className="waiting start" onClick={() => run.rerun(job.id)}>
+        {job.thumbnail && <img src={job.thumbnail} alt="" />}
+        <span>
+          <i><Icon name="play" /></i>
+          描画を始める
+          {job.source.url && <small>{job.source.url}</small>}
+        </span>
+      </button>
+    );
   }
   return (
     <div className="waiting">
@@ -181,6 +135,17 @@ export function App() {
   const job = jobs.find((j) => j.id === selected);
   const [dropping, setDropping] = useState(false);
   const at = jobs.indexOf(job);
+  const [lists, setLists] = useState(null);
+  /** Starts the projects that text links to, and lets the visitor choose from users and studios. */
+  const add = (text) => {
+    const found = readLinks(text);
+    run.addProjects(found.projects);
+    if (found.lists.length) {
+      setLists(found.lists);
+      run.select(null);
+    }
+    return found.projects.length + found.lists.length > 0;
+  };
   const neighbor = (j) => ({ [at - 1]: "[", [at + 1]: "]" })[jobs.indexOf(j)];
 
   useEffect(() => {
@@ -203,8 +168,8 @@ export function App() {
   return (
     <div className="app">
       <nav aria-label="作品">
-        <button className="brand" aria-label="SimpleRender、新しい作品" onClick={() => run.select(null)}>SimpleRender</button>
-        <button className={job ? "row" : "row active"} {...keyed("N")} onClick={() => { run.select(null); document.querySelector(".url input")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
+        <button className="brand" aria-label="SimpleRender、新しい作品" onClick={() => { setLists(null); run.select(null); }}>SimpleRender</button>
+        <button className={job ? "row" : "row active"} {...keyed("N")} onClick={() => { setLists(null); run.select(null); document.querySelector(".url textarea")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
         <ul>
           {jobs.map((j) => (
             <li key={j.id} className={j === job ? "active" : ""}>
@@ -225,7 +190,7 @@ export function App() {
           <a href="https://github.com/TurboWarp/scaffolding">TurboWarp</a>
         </footer>
       </nav>
-      <main className={job ? "" : "empty"}>
+      <main className={job ? "" : lists ? "empty picking" : "empty"}>
         {job && (
           <header>
             <h1>{job.source.pid ? <a href={pageOf(job.source.pid)} target="_blank" rel="noreferrer">{job.title}</a> : job.title}</h1>
@@ -238,7 +203,9 @@ export function App() {
           <div className="host" ref={run.attachHost} data-visible={job?.status === "rendering"} />
           <Stage job={job} />
         </div>
-        {!job ? <Home settings={settings} /> : !job.failedLoad && <JobBar key={job.id} job={job} />}
+        {!job && lists ? <Picker key={lists.map((l) => l.id).join()} lists={lists} settings={settings} added={new Set(jobs.map((j) => j.source.pid))}
+          onAdd={(projects) => { setLists(null); run.addProjects(projects); }} onClose={() => setLists(null)} />
+          : !job ? <Home settings={settings} add={add} /> : !job.failedLoad && <JobBar key={job.id} job={job} />}
       </main>
       {dropping && <div className="drop">sb3ファイルかURLをドロップして追加</div>}
     </div>

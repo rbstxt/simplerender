@@ -2,7 +2,7 @@
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { outputLayout } from "@simplerender/core/project.js";
 import { soundMode } from "@simplerender/core/sound.js";
-import { UserError, downloadProject, isShare, openProject, prepareProject } from "./project.js";
+import { UserError, describeProject, downloadProject, isShare, openProject, prepareProject } from "./project.js";
 
 /** In the order to try them: fastest first, most faithful last. */
 export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp: "TurboWarp" };
@@ -11,6 +11,7 @@ export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
 export const CROPS = { auto: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
 export const SOUNDS = { auto: "自動", song: "選んだ曲だけ", range: "大部分が範囲に入る音", all: "範囲で鳴る音すべて" };
+const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
   "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
@@ -36,25 +37,43 @@ let current = null; // {id, abort}
 let host = null; // element that shows the renderer
 export const attachHost = (element) => { host = element; };
 
-function add(source, details) {
-  const id = crypto.randomUUID();
-  set({
-    jobs: [...state.jobs, { id, source, settings: { ...state.settings }, status: "queued", progress: 0, ...details }],
-    selected: id,
-  });
-  fetchSource(id);
+let turn = 0; // jobs run in the order they were asked for, while the list has the newest first
+function add(entries, { ready = false } = {}) {
+  if (!entries.length) return;
+  const jobs = entries.map(({ source, fps, ...details }) => ({
+    id: crypto.randomUUID(), source, settings: { ...state.settings, ...(RATES[fps] && { fps }) },
+    status: ready ? "ready" : "queued", turn: turn++, progress: 0, ...details,
+  }));
+  set({ jobs: [...jobs, ...state.jobs], selected: jobs[0].id });
   work();
+  describe();
 }
-export const addIds = (ids) => ids.forEach((pid) => add({ pid }, {
-  title: isShare(pid) ? "Placeholderの作品" : pid,
-  thumbnail: isShare(pid) ? null : `https://uploads.scratch.mit.edu/get_image/project/${pid}_480x360.png`,
-}));
-export const addFile = (file) => add({ file }, { title: file.name.replace(/\.sb3$/i, "") });
+
+/** Jobs that wait have their title before their files. */
+let describing = false;
+async function describe() {
+  if (describing) return;
+  describing = true;
+  for (let job; (job = state.jobs.find((j) => j.source.pid && !j.titled && !downloads.has(j.id)));) {
+    update(job.id, { titled: true });
+    const meta = await describeProject(job.source.pid, AbortSignal.timeout(8000)).catch(() => ({}));
+    update(job.id, meta);
+  }
+  describing = false;
+}
+const fileName = (url) => { try { return decodeURIComponent(new URL(url).pathname.split("/").at(-1)).replace(/\.(sb3|json)$/i, ""); } catch { return ""; } };
+/** `projects`: as from links.js. `ready`: they wait until the visitor starts them. */
+export const addProjects = (projects, options) => add(projects.map(({ fps, title, author, ...source }) => ({
+  source, fps, author, titled: Boolean(title),
+  title: title || (source.url ? fileName(source.url) || "リンク先の作品" : isShare(source.pid) ? "Placeholderの作品" : source.pid),
+  thumbnail: !source.pid || isShare(source.pid) ? null : `https://uploads.scratch.mit.edu/get_image/project/${source.pid}_480x360.png`,
+})), options);
+export const addFiles = (files) => add(files.map((file) => ({ source: { file }, title: file.name.replace(/\.sb3$/i, "") })));
 
 function fetchSource(id) {
   const { source } = find(id);
   const controller = new AbortController();
-  const promise = source.file ? openProject(source.file) : downloadProject(source.pid, {
+  const promise = source.file ? openProject(source.file) : downloadProject(source, {
     signal: controller.signal,
     onMeta: (meta) => update(id, meta),
     onProgress: (progress) => { if (find(id)?.status === "loading") update(id, { progress }); },
@@ -83,8 +102,8 @@ export const resetPlan = (id) => update(id, { plan: find(id).autoPlan, planEdite
 export function rerun(id, patch) {
   const job = find(id);
   if (current?.id === id) current.abort();
-  if (job.failedLoad) fetchSource(id);
-  update(id, { settings: { ...job.settings, ...patch }, status: "queued", error: null, notice: null, failedLoad: false });
+  if (job.failedLoad) downloads.delete(id);
+  update(id, { settings: { ...job.settings, ...patch }, status: "queued", turn: turn++, error: null, notice: null, failedLoad: false });
   work();
 }
 
@@ -136,12 +155,12 @@ async function runJob(id, signal) {
   }
   signal.throwIfAborted();
   const { settings } = find(id);
-  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps });
+  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps, ...find(id).source.options });
   const { fps } = settings;
   const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop });
   // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
   for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
-  const config = { ...stage, ...layout, runtimeOptions: stage.twconfig.runtimeOptions, fps, strict: true, targetNames: sounds.map((t) => t.name) };
+  const config = { ...stage, ...layout, runtimeOptions: stage.twconfig.runtimeOptions, fps, username: find(id).source.options?.username, strict: true, targetNames: sounds.map((t) => t.name) };
 
   const attempt = async (engine) => {
     const base = { engine, sb3, sounds, config };
@@ -193,10 +212,22 @@ async function runJob(id, signal) {
   }
 }
 
+const waiting = () => state.jobs.filter((j) => j.status === "queued").sort((a, b) => a.turn - b.turn);
+
+/** Keeps the files of the jobs that ran last, for drawing them again. */
+function tidy(id) {
+  const done = downloads.get(id);
+  if (!done) return;
+  downloads.delete(id);
+  downloads.set(id, done);
+  const needed = new Set(waiting().map((j) => j.id));
+  for (const old of [...downloads.keys()].filter((key) => !needed.has(key)).slice(0, -KEEP)) downloads.delete(old);
+}
+
 async function work() {
-  if (current) return;
-  const job = state.jobs.find((j) => j.status === "queued");
-  if (!job) return;
+  const [job, following] = waiting();
+  for (const j of [job, !current && following]) if (j && !downloads.has(j.id)) fetchSource(j.id); // one ahead
+  if (current || !job) return;
   const controller = new AbortController();
   current = { id: job.id, abort: () => controller.abort(new Error("cancelled")) };
   try {
@@ -211,6 +242,7 @@ async function work() {
     }
   }
   current = null;
+  tidy(job.id);
   work();
 }
 

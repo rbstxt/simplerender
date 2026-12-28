@@ -11,6 +11,7 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       // per visitor
       PROJECT_LIMIT: bindings.rateLimit({ namespace: "7301", simple: { limit: 60, period: 60 } }),
+      LIST_LIMIT: bindings.rateLimit({ namespace: "7303", simple: { limit: 60, period: 60 } }),
       ASSET_LIMIT: bindings.rateLimit({ namespace: "7302", simple: { limit: 3000, period: 60 } }),
     },
     assets: {

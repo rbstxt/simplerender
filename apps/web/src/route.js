@@ -1,15 +1,21 @@
-/** Keeps the address and the selected project in step: /1386375516 is that project on Scratch, /UUID one on Placeholder, / is the start page. */
-import { idInPath } from "./project.js";
-import { addIds, getState, select, subscribe } from "./runner.js";
+/**
+ * Keeps the address and the selected project in step: /1386375516 is that project on Scratch, /UUID one on Placeholder,
+ * /?project_url=… a file elsewhere, and / the start page. A project opened from a link waits for the visitor to start it.
+ */
+import { projectAt } from "./links.js";
+import { addProjects, getState, select, subscribe } from "./runner.js";
 
+const here = () => location.pathname + location.search + location.hash;
 function open() {
-  const pid = idInPath(location.pathname);
+  const project = projectAt(location.href);
+  if (!project) return select(null);
   const { jobs, selected } = getState();
-  if (!pid) return select(null);
-  if (jobs.find((j) => j.id === selected)?.source.pid === pid) return;
-  const job = jobs.findLast((j) => j.source.pid === pid);
+  const { address } = project;
+  if (here() !== address) history.replaceState(null, "", address);
+  if (jobs.find((j) => j.id === selected)?.source.address === address) return;
+  const job = jobs.find((j) => j.source.address === address);
   if (job) select(job.id);
-  else addIds([pid]);
+  else addProjects([project], { ready: true });
 }
 
 export function followAddress() {
@@ -20,9 +26,9 @@ export function followAddress() {
     if (selected === shown) return;
     const removed = shown && !jobs.some((j) => j.id === shown);
     shown = selected;
-    const path = `/${jobs.find((j) => j.id === selected)?.source.pid ?? ""}`;
+    const address = jobs.find((j) => j.id === selected)?.source.address ?? "/";
     // Going back must not bring a removed project back.
-    if (path !== location.pathname) history[removed ? "replaceState" : "pushState"](null, "", path);
+    if (address !== here()) history[removed ? "replaceState" : "pushState"](null, "", address);
   });
   window.addEventListener("popstate", open);
 }

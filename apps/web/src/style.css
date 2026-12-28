@@ -35,10 +35,8 @@ button:not(:disabled), select:not(:disabled), .button { cursor: pointer; }
 .bad { color: var(--bad) !important; }
 kbd { font: inherit; font-size: 12px; opacity: .55; }
 .row kbd { margin-left: auto; padding: 0 2px; }
-.select kbd { padding: 0 8px 0 4px; }
-fieldset:disabled kbd { visibility: hidden; }
 /* Letters go into the box while typing. On a touch screen there are no keys. */
-body:has(:is(input[type="text"], input[type="number"]):focus) :is(main, li) kbd:not([data-always]) { visibility: hidden; }
+body:has(:is(input[type="text"], input[type="number"], input[type="search"], textarea):focus) :is(main, li) kbd:not([data-always]) { visibility: hidden; }
 @media (hover: none), (max-width: 760px) { kbd { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -109,12 +107,20 @@ dl.keys-list { margin-inline: 0; }
 .waiting img { width: 100%; height: 100%; object-fit: contain; opacity: .3; min-height: 0; }
 .waiting div { display: grid; justify-items: center; gap: 8px; padding: 16px; max-width: 60ch; z-index: 1; }
 .waiting .detail { font-size: 12px; opacity: .7; overflow-wrap: anywhere; }
-.waiting button { color: #fff; background: #ffffff26; }
+.start { padding: 0; min-height: 0; border-radius: 6px; font-size: 15px; }
+.start img { opacity: .55; transition: opacity .15s; }
+.start:hover img { opacity: .7; }
+.start span { display: grid; justify-items: center; gap: 12px; padding: 16px; max-width: 100%; z-index: 1; text-shadow: 0 1px 8px #000; }
+.start small { font-size: 12px; max-width: 60ch; white-space: normal; overflow-wrap: anywhere; }
+.start i { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #161616; }
+.start .icon { width: 28px; height: 28px; translate: 1px 0; }
+.waiting div button { color: #fff; background: #ffffff26; }
 
 .composer { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
-.composer:has(input:focus) { border-color: light-dark(#00000033, #ffffff33); }
-.url { display: flex; align-items: center; gap: 8px; padding: 6px; }
-.url input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; font: inherit; color: inherit; border: 0; outline: 0; background: none; }
+.composer:has(input:focus, textarea:focus) { border-color: light-dark(#00000033, #ffffff33); }
+.url { display: flex; align-items: flex-end; gap: 8px; padding: 6px; }
+.url textarea { flex: 1; min-width: 0; padding: 6px 8px; font: inherit; color: inherit; border: 0; outline: 0; background: none; resize: none; white-space: pre; overflow: auto; scrollbar-width: thin; }
+.count { padding: 6px 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .url .square { width: 32px; height: 32px; }
 ::placeholder { color: var(--muted); opacity: .7; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; }
@@ -143,6 +149,31 @@ input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid v
 .home h1 { font-size: 22px; line-height: 30px; text-align: center; text-wrap: balance; }
 .hint { color: var(--muted); font-size: 13px; text-align: center; }
 
+.picking { padding: 0; gap: 0; }
+.picker { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.picker header { align-items: center; padding: 12px 12px 0 16px; }
+.picker header span { overflow: hidden; text-overflow: ellipsis; }
+.tools { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 400px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.search:focus-within { border-color: light-dark(#00000033, #ffffff33); }
+.search input { flex: 1; min-width: 0; height: 30px; font: inherit; color: var(--text); border: 0; outline: 0; background: none; }
+input[type="checkbox"] { appearance: none; flex: none; display: grid; place-items: center; width: 16px; height: 16px; margin: 0; border: 1px solid light-dark(#0006, #fff6); border-radius: 4px; cursor: pointer; }
+input[type="checkbox"]:is(:checked, :indeterminate) { background: var(--text); border-color: var(--text); }
+input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--panel); border-width: 0 2px 2px 0; rotate: 45deg; }
+input[type="checkbox"]:indeterminate::after { content: ""; width: 8px; height: 2px; background: var(--panel); }
+.choices { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
+.choices li { content-visibility: auto; contain-intrinsic-height: 48px; }
+.choice { display: grid; grid-template-columns: 16px 56px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 3px 8px; border-radius: 6px; cursor: pointer; user-select: none; }
+.choice:hover { background: var(--hover); }
+.choice:has(:checked) { background: var(--active); }
+.choice img { width: 56px; height: 42px; border-radius: 4px; object-fit: cover; background: var(--active); }
+.choice .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice small { font-size: 12px; color: var(--muted); }
+.choice .title small { margin-left: 8px; }
+.choice > small { min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.choices p { padding: 12px 8px; color: var(--muted); text-align: center; }
+.picker .bar { padding: 8px 12px; border-top: 1px solid var(--line); }
+
 .timeline { padding: 12px 14px 4px; }
 .track { position: relative; height: calc(var(--lanes) * 20px + 8px); max-height: 128px; background: var(--hover); border-radius: 4px; touch-action: none; }
 .sound { position: absolute; top: calc(4px + var(--lane) * min(20px, 120px / var(--lanes))); height: min(18px, 116px / var(--lanes)); min-height: 0; padding: 0 6px; justify-content: flex-start; overflow: hidden; font-size: 11px; line-height: 1; border-radius: 3px; color: var(--text); background: color-mix(in srgb, var(--sound) 32%, var(--raised)); }
@@ -169,5 +200,8 @@ input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid v
   nav footer, .brand { display: none; }
   main { border-width: 1px 0 0; border-radius: 0; padding: 12px; }
   main header { flex-wrap: wrap; }
+  .picking { padding: 0; }
+  .choice { grid-template-columns: 16px 56px minmax(0, 1fr) auto; }
+  .choice > small:last-child { display: none; }
   main header output { margin: 0; white-space: normal; }
 }

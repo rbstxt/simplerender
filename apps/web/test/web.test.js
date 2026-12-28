@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { downloadProject, idInPath, prepareProject, projectIds } from "../src/project.js";
+import { projectAt, readLinks } from "../src/links.js";
+import { arrange } from "../src/lists.js";
+import { downloadProject, prepareProject } from "../src/project.js";
 import relay from "../worker.js";
 import { unzip, zip } from "../src/zip.js";
+
+const projectIds = (text) => readLinks(text).projects.map((p) => p.pid);
+const idInPath = (path) => projectAt(`https://render.example${path}`)?.pid;
 
 test("projects are found in pasted text", () => {
   assert.deepEqual(projectIds("https://scratch.mit.edu/projects/1445027493/ と https://turbowarp.org/818985345?fps=60\n1454215742 1445027493"),
@@ -30,10 +35,85 @@ test("Placeholder projects load through the relay", async (t) => {
     if (url.includes("/assets/")) return new Response("svg");
     return Response.json({ targets: [{ costumes: [{ md5ext: "a.svg" }, { md5ext: "gone.svg" }], sounds: [] }] });
   });
-  const { files, missing } = await downloadProject(SHARE, { signal: new AbortController().signal, onMeta() {}, onProgress() {} });
+  const { files, missing } = await downloadProject({ pid: SHARE }, { signal: new AbortController().signal, onMeta() {}, onProgress() {} });
   assert.equal(new TextDecoder().decode(files.get("a.svg")), "svg");
   assert.deepEqual(missing, ["gone.svg"]);
   assert.ok(asked.every((url) => url.startsWith("/share/")));
+});
+
+test("links work with the parameters TurboWarp has", () => {
+  const at = (path) => projectAt(`https://render.example${path}`);
+  assert.deepEqual(at("/123?fps=30&turbo&username=a%20b&clones=Infinity&offscreen&limitless&size=640x360"), {
+    address: "/123?fps=30&size=640x360&username=a+b&clones=Infinity&offscreen&limitless", pid: "123", fps: 30,
+    options: { username: "a b", size: [640, 360], runtimeOptions: { maxClones: 1e9, fencing: false, miscLimits: false } },
+  });
+  assert.equal(at("/123?60fps").fps, 60);
+  assert.equal(at("/123/fullscreen").pid, "123");
+  assert.deepEqual(at("/#123?token=x_y"), { address: "/123?token=x_y", pid: "123", token: "x_y", options: {} });
+  const file = at("/?project_url=example.com/a.sb3&project_title=A&extension=https://example.com/x.js");
+  assert.deepEqual([file.url, file.title, file.pid], ["https://example.com/a.sb3", "A", undefined]);
+  assert.deepEqual(at(file.address), file);
+  assert.equal(at(`/?project_url=https://share.turbowarp.org/api/projects/${SHARE}`).pid, SHARE);
+  for (const path of ["/", "/?project_url=", "/?token=1", "/other"]) assert.equal(at(path), null, path);
+  assert.ok(!at("/?project_url=javascript:alert(1)")?.url.startsWith("javascript")); // read as an address on the web
+  assert.equal(readLinks("https://turbowarp.org/?project_url=example.com/a.sb3").projects[0].url, "https://example.com/a.sb3");
+});
+
+test("many links are read at once, and one that cannot be read is told", () => {
+  const { projects, lists, unread } = readLinks("https://scratch.mit.edu/projects/1445027493/\n\nこれも 818985345\nhttps://scratch.mit.edu/users/Ashibara_Art/projects/\nhttps://scratch.mit.edu/studios/5842709/");
+  assert.deepEqual(projects.map((p) => p.pid), ["1445027493", "818985345"]);
+  assert.deepEqual(lists, [{ kind: "users", id: "Ashibara_Art" }, { kind: "studios", id: "5842709" }]);
+  assert.equal(unread, null);
+  assert.equal(readLinks("1445027493\nhttps://example.com/1").unread, 2);
+});
+
+test("a project file from a link brings its costumes from Scratch, and a token opens one that is not shared", async (t) => {
+  const asked = [];
+  const project = { targets: [{ costumes: [{ md5ext: "a.svg" }], sounds: [] }] };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push(url);
+    if (url.includes("trampoline")) return new Response(null, { status: 404 });
+    return url.endsWith("/get/") ? new Response("svg") : Response.json(project);
+  });
+  const how = { signal: new AbortController().signal, onMeta() {}, onProgress() {} };
+  assert.deepEqual((await downloadProject({ url: "https://example.com/a.json" }, how)).missing, []);
+  assert.deepEqual(asked, ["https://example.com/a.json", "https://assets.scratch.mit.edu/internalapi/asset/a.svg/get/"]);
+  await downloadProject({ pid: "123", token: "a&b" }, how);
+  assert.ok(asked.includes("https://projects.scratch.mit.edu/123?token=a%26b"));
+  await assert.rejects(downloadProject({ pid: "123" }, how), /見つかりません/);
+});
+
+test("the relay lists projects of users and studios for this site only, and keeps them briefly", async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, { cf }) => {
+    asked.push(url);
+    assert.ok(cf.cacheTtlByStatus["200-299"] <= 60);
+    if (/studios\/\d+$/.test(url)) return Response.json({ title: "S" });
+    return Response.json(Array.from({ length: url.includes("offset=0") ? 40 : 1 }, (_, i) => ({ id: i, title: "t", username: "u", description: "x" })));
+  });
+  let success = true;
+  const ask = (path, init) => relay.fetch(new Request(`https://render.example/scratch/${path}`, init), { LIST_LIMIT: { limit: async () => ({ success }) } });
+  for (const path of ["", "users/", "users/a%2Fb", "studios/x", "projects/1", "users/a/messages"]) assert.equal((await ask(path)).status, 404, path);
+  for (const offset of ["-40", "1", "x", "99999999"]) assert.equal((await ask(`users/a?offset=${offset}`)).status, 400, offset);
+  assert.equal((await ask("users/a", { method: "POST" })).status, 405);
+  assert.equal((await ask("users/a", { headers: { "Sec-Fetch-Site": "cross-site" } })).status, 403);
+  success = false;
+  assert.equal((await ask("users/a")).status, 429);
+  assert.deepEqual(asked, []);
+  success = true;
+  const first = await (await ask("studios/5")).json(), last = await (await ask("studios/5?offset=40")).json();
+  assert.deepEqual([first.title, first.projects.length, first.next, last.next], ["S", 40, 40, null]);
+  assert.deepEqual(first.projects[1], { id: "1", title: "t", author: "u" });
+});
+
+test("a list can be searched and sorted", () => {
+  const list = [{ id: "9", title: "Intro 10", views: 1 }, { id: "10", title: "intro 2", views: 5 }, { id: "8", title: "ゲーム", author: "Me", views: 3 }];
+  const ids = (...how) => arrange(list, ...how).map((p) => p.id);
+  assert.deepEqual(ids("INTRO", "listed"), ["9", "10"]);
+  assert.deepEqual(ids("", "new"), ["10", "9", "8"]);
+  assert.deepEqual(ids("", "views"), ["10", "8", "9"]);
+  assert.deepEqual(ids("intro", "title"), ["10", "9"]);
+  assert.deepEqual(ids("me", "listed"), ["8"]);
 });
 
 test("the relay describes a project from both versions of Placeholder, and passes on nothing else", async (t) => {
@@ -88,6 +168,11 @@ test("prepared project replaces the backdrop and keeps the rest", async () => {
   assert.deepEqual([...files.get("s.wav")], [1, 2, 3]);
   assert.deepEqual(sounds[0].sounds[0], { name: "音", file: "s.wav", duration: 2.5 });
   assert.equal(source.project.targets[0].costumes[0].assetId, "x");
+
+  const changed = prepareProject(source, { background: "original", fps: 60, size: [640, 360], runtimeOptions: { maxClones: 9 } });
+  assert.deepEqual([changed.stageWidth, changed.stageHeight, changed.twconfig.runtimeOptions], [640, 360, { maxClones: 9 }]);
+  const saved = JSON.parse(new TextDecoder().decode((await unzip(await changed.sb3.arrayBuffer())).get("project.json")));
+  assert.match(Object.values(saved.targets[0].comments)[0].text, /"maxClones":9.* \/\/ _twconfig_$/);
 });
 
 test("zip files are valid for other tools", async () => {

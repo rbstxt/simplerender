@@ -247,6 +247,7 @@ export async function load(config, time) {
     const tick = sharpen(player.renderer, () => player.rt.pen_resize(player.renderer.penW, player.renderer.penH), config), step = player.step.bind(player);
     player.step = () => { tick(); step(); };
   }
+  if (config.username) player.rt.set_username(...player.core.send(config.username));
   player.rt.seed(config.randomSeed >>> 0, 2, 3, 4);
   const draw = player.draw.bind(player);
   player.draw = () => { player.renderer.invalidate(); draw(); };

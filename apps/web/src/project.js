@@ -35,22 +35,9 @@ function parse(bytes) {
   return project;
 }
 
-const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 /** Projects on Placeholder (share.turbowarp.org) have a UUID, those on Scratch a number. */
 export const isShare = (id) => id.includes("-");
 export const pageOf = (id) => (isShare(id) ? `https://share.turbowarp.org/projects/${id}` : `https://scratch.mit.edu/projects/${id}`);
-export const idInPath = (path) => path.match(new RegExp(`^/(\\d+|${UUID})/?$`))?.[1];
-
-const PROJECT = new RegExp([
-  new RegExp(`share\\.turbowarp\\.org/projects/(${UUID})`),
-  /scratch\.mit\.edu\/projects\/(\d+)/,
-  /(?:turbowarp|fastwarp)\.org\/(?:[^\s#]*#)?(\d+)/,
-  /ttw\.kobajin\.com\/?[^\s#]*#(\d+)/, // e.g. /?fps=250#123
-  /(?<![\w/.#=&?%-])(\d{4,})(?![\w.-])/,
-].map((r) => r.source).join("|"), "g");
-
-/** Finds every project in pasted text: links to Scratch, Placeholder and the players, or bare numbers. Other URL parameters are ignored. */
-export const projectIds = (text) => [...new Set([...text.matchAll(PROJECT)].map((m) => m.slice(1).find(Boolean)))];
 
 /** Placeholder allows no reading from other sites, so its files come through worker.js. */
 async function openShare(id, { signal, onMeta }) {
@@ -67,27 +54,54 @@ async function openShare(id, { signal, onMeta }) {
   };
 }
 
-/** TurboWarp's proxy supplies the token Scratch asks for. */
-async function openScratch(id, { signal, onMeta }) {
+const scratchAsset = (name) => `https://assets.scratch.mit.edu/internalapi/asset/${encodeURIComponent(name)}/get/`;
+
+/** TurboWarp's proxy supplies the token Scratch asks for. A link can bring one, for a project that is not shared. */
+async function openScratch(id, { signal, onMeta, token }) {
   const meta = await get(`https://trampoline.turbowarp.org/api/projects/${id}`, signal);
-  if (meta.status === 404) throw new UserError("作品が見つかりません。共有されているか確認してください。");
-  if (!meta.ok) throw new UserError(`作品の情報を取得できませんでした（HTTP ${meta.status}）。時間をおいて再試行してください。`);
-  const { title, author, project_token: token } = await meta.json();
-  onMeta({ title, author: author?.username });
-  const response = await get(`https://projects.scratch.mit.edu/${id}?token=${token}`, signal);
+  if (!token) {
+    if (meta.status === 404) throw new UserError("作品が見つかりません。共有されているか確認してください。");
+    if (!meta.ok) throw new UserError(`作品の情報を取得できませんでした（HTTP ${meta.status}）。時間をおいて再試行してください。`);
+  }
+  if (meta.ok) {
+    const { title, author, project_token } = await meta.json();
+    token ||= project_token;
+    onMeta({ title, author: author?.username });
+  }
+  const response = await get(`https://projects.scratch.mit.edu/${id}?${new URLSearchParams({ token })}`, signal);
   if (!response.ok) throw new UserError(`作品をダウンロードできませんでした（HTTP ${response.status}）。`);
-  return {
-    buffer: await response.arrayBuffer(),
-    assetUrl: (name) => `https://assets.scratch.mit.edu/internalapi/asset/${encodeURIComponent(name)}/get/`,
-  };
+  return { buffer: await response.arrayBuffer(), assetUrl: scratchAsset };
 }
 
-/** Downloads a shared project with all its costumes and sounds. */
-export async function downloadProject(id, { signal, onMeta, onProgress }) {
-  const { buffer, assetUrl } = await (isShare(id) ? openShare : openScratch)(id, { signal, onMeta });
+/** A project file anywhere, as in TurboWarp. Read directly, so its site has to allow that. */
+async function openUrl(url, { signal }) {
+  let response;
+  try {
+    response = await get(url, signal, 1);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new UserError("リンク先のファイルを読み込めません。URLが間違っているか、相手のサイトが他のサイトからの読み込み（CORS）を許可していません。");
+  }
+  if (!response.ok) throw new UserError(`リンク先のファイルを取得できませんでした（HTTP ${response.status}）。`);
+  return { buffer: await response.arrayBuffer(), assetUrl: scratchAsset };
+}
+
+/** Title and author, without the project itself. */
+export async function describeProject(id, signal) {
+  const response = await fetch(isShare(id) ? `/share/projects/${id}/info` : `https://trampoline.turbowarp.org/api/projects/${id}`, { signal });
+  if (!response.ok) return {};
+  const { title, author } = await response.json();
+  return { ...(title && { title }), author: author?.username };
+}
+
+/** Downloads a project with all its costumes and sounds. */
+export async function downloadProject({ pid, url, token }, { signal, onMeta, onProgress }) {
+  const open = url ? openUrl(url, { signal }) : (isShare(pid) ? openShare : openScratch)(pid, { signal, onMeta, token });
+  const { buffer, assetUrl } = await open;
   // Scratch sometimes wraps project.json in a zip.
   const zipped = new Uint8Array(buffer, 0, 2).join() === "80,75";
   const files = zipped ? await unzip(buffer) : new Map([["project.json", new Uint8Array(buffer)]]);
+  if (!files.has("project.json")) throw new UserError("Scratchの作品ファイルではないため、読み込めません。");
   const project = parse(files.get("project.json"));
 
   const wanted = [...assetsOf(project)].filter((name) => !files.has(name));
@@ -118,15 +132,24 @@ export async function openProject(file) {
   return { project, files, missing: [...assetsOf(project)].filter((name) => !files.has(name)) };
 }
 
-/** Builds the .sb3 given to the engines, with the backdrop replaced when `background` is a color. */
-export function prepareProject({ project: original, files: originals }, { background, fps }) {
+/** Builds the .sb3 given to the engines, with the backdrop replaced when `background` is a color. `size`, `runtimeOptions`: instead of the project's own. */
+export function prepareProject({ project: original, files: originals }, { background, fps, size, runtimeOptions }) {
   const project = structuredClone(original);
   const files = new Map(originals);
   const twconfig = readTwConfig(project);
+  const stage = project.targets.find((t) => t.isStage);
+  if (size || runtimeOptions) {
+    if (size) [twconfig.width, twconfig.height] = size;
+    if (runtimeOptions) twconfig.runtimeOptions = { ...twconfig.runtimeOptions, ...runtimeOptions };
+    // Engines read the first one, so it takes the place of the project's own.
+    const others = Object.entries(stage.comments ?? {}).filter(([, c]) => !String(c?.text).includes(" // _twconfig_"));
+    stage.comments = Object.fromEntries([...others, ["simplerender", {
+      blockId: null, x: 0, y: 0, width: 350, height: 170, minimized: true, text: `${JSON.stringify(twconfig)} // _twconfig_`,
+    }]]);
+  }
   const stageWidth = Number(twconfig.width) || 480;
   const stageHeight = Number(twconfig.height) || 360;
   autoPatchEngineClock(project, fps);
-  const stage = project.targets.find((t) => t.isStage);
   if (background !== "original") {
     const assetId = background.slice(1).padStart(32, "0");
     files.set(`${assetId}.svg`, new TextEncoder().encode(solidBackdropSvg(background, stageWidth, stageHeight)));

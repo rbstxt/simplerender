@@ -63,6 +63,7 @@ export async function load(config, time) {
   runtime.updateCurrentMSecs = function () { this.currentMSecs = time(); };
   runtime.on("QUESTION", (q) => { if (q !== null) queueMicrotask(() => runtime.emit("ANSWER", "")); });
   await vm.loadProject(await (await fetch(config.projectUrl)).arrayBuffer());
+  if (config.username) vm.postIOData("userData", { username: config.username });
   settle(); // the project's own settings were just applied
 
   const deadline = performance.now() + 60000;
