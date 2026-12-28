@@ -47,24 +47,32 @@ export function belongsTo(sound, start, end) {
   return inside > 0 && (inside >= (sound.end - sound.start) / 2 || inside >= (end - start) / 4);
 }
 
-/** `auto` is the song the range was made from, until somebody sets the range by hand (`plan.ranged`). */
+/** `auto` is the song the range was made from with its effects, until somebody sets the range by hand (`plan.ranged`). */
 export function soundMode(setting, plan) {
   if (!plan.sound && setting !== "all") return "range";
-  return setting === "auto" ? (plan.ranged ? "range" : "song") : setting;
+  return setting === "auto" ? (plan.ranged ? "range" : "effects") : setting;
 }
 
-/** Whether a sound goes into the video. Modes: `song` (only the chosen one), `range` (see belongsTo), `all`. */
-export function isWanted(mode, sound, isSong, start, end) {
+/**
+ * Whether a sound goes into the video. Modes: `song` (only the chosen ones), `effects` (also what is played
+ * over them), `range` (see belongsTo), `all`. `kind`: see soundKind in intro.js.
+ */
+export function isWanted(mode, sound, kind, start, end) {
   if (mode === "range") return belongsTo(sound, start, end);
-  return sound.end > start && sound.start < end && (mode === "all" || isSong);
+  if (sound.end <= start || sound.start >= end) return false;
+  if (mode === "all" || kind === "song") return true;
+  if (mode !== "effects" || kind === "skip") return false;
+  // What began before the video is the end of another section, unless the intro itself led in with it.
+  if (kind === "own") return sound.start >= start - 1;
+  return sound.start >= start - 0.1 && belongsTo(sound, start, end);
 }
 
-/** The wanted sounds of a range, as heard in the project. `isSong` tells the chosen song's voices. `load` returns the AudioBuffer of a voice's sound. */
-export async function mixSounds(events, { start, duration, mode, isSong, load, onLost }) {
+/** The wanted sounds of a range, as heard in the project. `kindOf` tells what a voice is (see isWanted). `load` returns the AudioBuffer of a voice's sound. */
+export async function mixSounds(events, { start, duration, mode, kindOf, load, onLost }) {
   const context = new OfflineAudioContext(2, Math.max(1, Math.round(duration * RATE)), RATE);
   const buffers = new Map();
   for (const voice of voicesOf(events)) {
-    if (voice.end <= start || voice.start >= start + duration || (mode === "song" && !isSong(voice))) continue;
+    if (voice.end <= start || voice.start >= start + duration || (mode === "song" && kindOf(voice) !== "song")) continue;
     const key = `${voice.target}:${voice.sound}`;
     if (!buffers.has(key)) {
       buffers.set(key, await load(voice).catch((error) => { console.warn(error); onLost(voice); return null; }));
@@ -73,7 +81,7 @@ export async function mixSounds(events, { start, duration, mode, isSong, load, o
     if (!buffer) continue;
     const last = voice.states.at(-1);
     const over = last.at + (buffer.duration - positionAt(voice, last.at).position) / last.rate;
-    if (!isWanted(mode, { start: voice.start, end: Math.min(voice.end, over) }, isSong(voice), start, start + duration)) continue;
+    if (!isWanted(mode, { start: voice.start, end: Math.min(voice.end, over) }, kindOf(voice), start, start + duration)) continue;
     const from = Math.max(voice.start, start);
     const { position, state } = positionAt(voice, from);
     if (position >= buffer.duration) continue;

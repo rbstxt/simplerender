@@ -560,11 +560,12 @@
     /** Mixes what was heard and keeps it as 16-bit stereo. `files`: URL of each sound by sprite and number. */
     window.__mixSound = async function ({ heard, start, duration, mode, song, files }) {
       const { RATE, mixSounds, voicesOf } = await import("/__scratch/sound.js");
+      const { soundKind } = await import("/__scratch/intro.js");
       const inRange = voicesOf(heard).filter((v) => v.end > start && v.start < start + duration);
       const lost = new Set();
       if (!inRange.length) return { samples: 0, lost: [] };
       const mix = await mixSounds(heard, {
-        start, duration, mode, isSong: (v) => gConfig.targetNames[v.target] === song.sprite && files[v.target]?.[v.sound]?.name === song.sound,
+        start, duration, mode, kindOf: (v) => soundKind(song, gConfig.targetNames[v.target], files[v.target]?.[v.sound]?.name),
         onLost: (v) => lost.add(files[v.target]?.[v.sound]?.name ?? "?"),
         load: async (v) => {
           const response = await fetch(files[v.target][v.sound].url);
@@ -592,7 +593,7 @@
         Object.assign(config, { matrixOf, uploadTexture, sharpenTurboWarp, svgDetail: createSvgDetail({
           ...config, stamps: !config.readsColors, time: () => gVirtualMs,
           // What is drawn long before the video is almost always wiped before it starts.
-          fromMs: config.startMs - 250,
+          fromMs: () => config.startMs - 250,
         }) });
       }
       if (config.engine) {
@@ -771,12 +772,20 @@
       // but avoid rasterizing every pen stamp when scripts cannot read pixels.
       const clearSteps = [];
       const renderer = gScaffolding.renderer;
+      const { createLookout } = await import("/__scratch/bars.js");
+      const draw = renderer.draw.bind(renderer);
+      let penShown = !skipDrawing;
+      renderer.draw = () => {};
+      const lookout = createLookout({ canvas: renderer.canvas, draw, time: () => gVirtualMs, showPen: (on) => { penShown = on || !skipDrawing; } },
+        { fps, width: gConfig.stageWidth, height: gConfig.stageHeight });
       if (skipDrawing) {
-        renderer.draw = () => {};
         for (const method of ["penStamp", "penLine", "penPoint"]) {
-          if (renderer[method]) renderer[method] = () => {};
+          const original = renderer[method];
+          if (original) renderer[method] = (...args) => { if (penShown) original.apply(renderer, args); };
         }
-        renderer.penClear = () => {
+        const { penClear } = renderer;
+        renderer.penClear = (...args) => {
+          if (penShown) penClear.apply(renderer, args);
           const step = Math.round(gVirtualMs * fps / 1000);
           if (clearSteps.at(-1) !== step) clearSteps.push(step);
         };
@@ -813,7 +822,9 @@
           }
         }
         const ms = k * stepMs;
+        lookout.before(k);
         await vmStepAt(ms);
+        lookout.after(k);
         if (vm.runtime.threads.length === 0 && gPendingSounds.length === 0) {
           idleSteps++;
           if (idleSteps >= fps) break;
@@ -826,6 +837,7 @@
       return {
         events,
         clearSteps,
+        looks: lookout.looks,
         simulatedSec: Number(((k * stepMs) / 1000).toFixed(3)),
         wallMs: Math.round(performance.now() - tWall0),
         stoppedEarly: idleSteps >= fps,

@@ -69,13 +69,15 @@ export function solidBackdropSvg(color, width, height) {
 }
 
 /** Output and stage render sizes in pixels. Output sizes are multiples of 4 for YUV420p packing. */
-export function outputLayout({ stageWidth, stageHeight }, { width, height, fit = "auto" }) {
+export function outputLayout({ stageWidth, stageHeight }, { width, height, fit = "auto", bars }) {
   const mult4 = (n) => Math.max(4, Math.round(n / 4) * 4);
+  // auto: only the 16:9 area where a taller stage has bars (`bars`, see bars.js), otherwise all of the stage.
+  if (fit === "auto") fit = bars === false ? "native" : "crop";
   const outHeight = mult4(height);
   const outWidth = mult4(fit === "native" ? (stageWidth / stageHeight) * outHeight : width);
-  // auto: fill the output by cutting top/bottom (16:9 intros on a 4:3 stage); never cut the sides.
+  // crop: fill the output by cutting top/bottom; never cut the sides.
   const isTaller = stageWidth * outHeight <= stageHeight * outWidth;
-  const mode = fit === "cover" || (fit === "auto" && isTaller) ? "cover" : "contain";
+  const mode = fit === "cover" || (fit === "crop" && isTaller) ? "cover" : "contain";
   const scale = Math[mode === "cover" ? "max" : "min"](outWidth / stageWidth, outHeight / stageHeight);
   return {
     outWidth,

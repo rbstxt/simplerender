@@ -212,6 +212,8 @@ function skipPen(player, config, time, forgetPen) {
       if (!skipping) penClear.call(this);
     },
   });
+  // For a look at the stage: from the next time the pen is wiped, or from now on.
+  if (config.skipPen) player.showPen = on => { if (on) forgetPen(); skipping = !on; };
   if (!skipping || config.skipPen) return;
   const {step} = player;
   player.step = () => {

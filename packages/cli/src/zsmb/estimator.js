@@ -69,7 +69,7 @@ function pyramid(rgba, width, height) {
   for (;;) {
     const low = filter(a, w, h, binomial), band = new F(a.length);
     for (let i = 0; i < band.length; i++) band[i] = a[i] - low[i];
-    levels.push({ w, h, image: band });
+    levels.push({ w, h, image: band, grey: a });
     const nw = Math.floor(w / 2), nh = Math.floor(h / 2);
     if (nw < 3 || nh < 3) break;
     a = resize(low, w, h, nw, nh); w = nw; h = nh;
@@ -144,6 +144,31 @@ function sweeps(current, previous, w, h, v) {
   }
 }
 
+/**
+ * How well the vectors explain the change of every place (0 to 1), or null for a cut: more than `area` of
+ * the picture changed and `lost` of that has no match. Differences in brightness alone do not count.
+ */
+function trust(current, previous, vector, area, lost) {
+  const { w, h, grey } = current, out = new F(w * h), still = new F(25), moved = new F(25);
+  let changed = 0, missing = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, vx = vector[2 * i], vy = vector[2 * i + 1];
+    let a = 0, b = 0;
+    for (let k = 0; k < 25; k++) {
+      const px = x + k % 5 - 2, py = y + Math.floor(k / 5) - 2;
+      const own = grey[clamp(py, 0, h - 1) * w + clamp(px, 0, w - 1)];
+      a += still[k] = own - previous.grey[clamp(py, 0, h - 1) * w + clamp(px, 0, w - 1)];
+      b += moved[k] = own - sample(previous.grey, w, h, px + vx, py + vy);
+    }
+    let before = 0, after = 0;
+    for (let k = 0; k < 25; k++) { before += Math.abs(still[k] - a / 25); after += Math.abs(moved[k] - b / 25); }
+    const t = clamp((Math.max(0, after / 25 - 1) / (before / 25 + 1.5) - 0.45) / 0.4, 0, 1);
+    out[i] = 1 - t * t * (3 - 2 * t);
+    if (before / 25 > 4) { changed++; missing += 1 - out[i]; }
+  }
+  return changed > area * w * h && missing > lost * changed ? null : out;
+}
+
 function estimate(currentRGBA, previousRGBA, width, height, sensitivity, cache) {
   const current=pyramid(currentRGBA,width,height);
   let reuse=cache&&cache.width===width&&cache.height===height&&cache.rgba?.length===previousRGBA.length;
@@ -155,8 +180,11 @@ function estimate(currentRGBA, previousRGBA, width, height, sensitivity, cache) 
   }
   const depth = clamp(current.length + 2 * Math.log2(Math.max(1e-12, sensitivity)), 0, current.length);
   const start = Math.min(current.length - 1, Math.floor(depth)), fraction = depth >= current.length ? 1 : depth - start;
+  // Pictures without anything in common are not blurred, and searching finer levels for a match is wasted.
+  const early = Math.min(2, current.length - 1);
+  let cut = current[0].grey.every((v, i) => Math.abs(v - previous[0].grey[i]) <= 0.5); // or nothing moved
   let vector = null, oldW = 0, oldH = 0;
-  for (let level = start; level >= 0; level--) {
+  for (let level = start; level >= 0 && !cut; level--) {
     const { w, h, image } = current[level], other = previous[level].image;
     vector = vector ? resize(vector, oldW, oldH, w, h, 2, true) : new F(w * h * 2);
     const gradient = gradients(image, w, h);
@@ -167,7 +195,12 @@ function estimate(currentRGBA, previousRGBA, width, height, sensitivity, cache) 
     if (level !== 0) sweeps(image, other, w, h, vector);
     if (level === start) for (let i = 0; i < vector.length; i++) vector[i] *= fraction;
     oldW = w; oldH = h;
+    if (level === early && level > 0) cut = !trust(current[level], previous[level], vector, 0.5, 0.75);
   }
+  const known = cut ? null : trust(current[0], previous[0], vector, 0.25, 0.55);
+  ({ w: oldW, h: oldH } = current[0]);
+  if (known) for (let i = 0; i < vector.length; i++) vector[i] *= known[i >> 1];
+  else vector = new F(oldW * oldH * 2);
   const packed = new F(oldW * oldH * 4), sx = (width - 1) / (oldW - 1), sy = (height - 1) / (oldH - 1);
   for (let i = 0; i < vector.length / 2; i++) { packed[4 * i] = vector[2 * i] * sx; packed[4 * i + 1] = vector[2 * i + 1] * sy; packed[4 * i + 3] = 1; }
   return { data: packed, width: oldW, height: oldH };

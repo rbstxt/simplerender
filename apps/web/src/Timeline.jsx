@@ -1,3 +1,4 @@
+import { soundKind } from "@simplerender/core/intro.js";
 import { isWanted, soundMode } from "@simplerender/core/sound.js";
 import { useRef } from "react";
 import { Key, keyed } from "./Key.jsx";
@@ -24,7 +25,7 @@ export function Timeline({ job, disabled }) {
   const lanes = [...new Set(sounds.map((s) => `${s.sprite}\0${s.sound}`))];
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
   const mode = soundMode(settings.sounds, plan);
-  const used = (s) => isWanted(mode, s, s.sprite === plan.sprite && s.sound === plan.sound, from, to);
+  const used = (s) => isWanted(mode, s, soundKind(plan, s.sprite, s.sound), from, to);
   const songs = [...new Set(sounds.filter(used).map((s) => s.sound))];
   const length = Math.max(scout.simulatedSec, to, 1);
   const x = (s) => `${(s / length) * 100}%`;
@@ -53,7 +54,7 @@ export function Timeline({ job, disabled }) {
       }} />
   );
   const choose = (s) => changePlan(job.id, {
-    sprite: s.sprite, sound: s.sound, audioPath: scout.files[`${s.sprite}\0${s.sound}`], soundStartSec: s.start, startSec: s.start, durationSec: s.end - s.start, ranged: false,
+    sprite: s.sprite, sound: s.sound, songs: undefined, audioPath: scout.files[`${s.sprite}\0${s.sound}`], soundStartSec: s.start, startSec: s.start, durationSec: s.end - s.start, ranged: false,
   });
 
   return (

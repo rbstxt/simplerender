@@ -188,6 +188,8 @@ export async function load(config, time) {
   const player = {
     canvas, runtime, error: null,
     greenFlag() { runtime.greenFlag(); },
+    // With `skipPen`, for a look at the stage.
+    showPen(on) { skipping = !on; if (on) renderer.penLost = true; },
     step() {
       stepStart = performance.now();
       tick?.();

@@ -114,12 +114,13 @@ export async function load(config, time) {
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const draw = renderer.draw.bind(renderer);
   renderer.draw = () => {}; // the VM draws on every step; only captured frames are needed
+  let { skipPen } = config;
   // Finding the main intro needs no picture, nor does what is wiped before the video.
   for (const method of ["penStamp", "penLine", "penPoint", "penClear"]) {
     const original = renderer[method];
     renderer[method] = function (...args) {
       if (method === "penClear") config.onPenClear?.();
-      if (!config.skipPen && time() >= (config.penFrom ?? 0)) original.apply(this, args);
+      if (!skipPen && time() >= (config.penFrom ?? 0)) original.apply(this, args);
     };
   }
   return {
@@ -128,6 +129,7 @@ export async function load(config, time) {
       canvas: renderer.canvas,
       error: null,
       greenFlag() { vm.greenFlag(); },
+      showPen(on) { skipPen = !on; }, // with `skipPen`, for a look at the stage
       async step() {
         tick?.();
         const now = time();

@@ -29,14 +29,24 @@ test("a song that only reaches into the range is left out", () => {
 });
 
 test("only the chosen song plays until the range is set by hand", () => {
-  assert.equal(soundMode("auto", { sound: "a" }), "song");
+  assert.equal(soundMode("auto", { sound: "a" }), "effects");
   assert.equal(soundMode("auto", { sound: "a", ranged: true }), "range");
   assert.equal(soundMode("song", { sound: "a", ranged: true }), "song");
   assert.equal(soundMode("song", { sound: null }), "range");
   assert.equal(soundMode("all", { sound: null }), "all");
   const behind = { start: 0, end: 23 }, tail = { start: 0, end: 5 }, before = { start: 0, end: 3 };
-  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, behind, false, 4, 21.6)), [false, true, true]);
-  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, tail, false, 4, 21.6)), [false, false, true]);
-  assert.equal(isWanted("song", { start: 4, end: 21.6 }, true, 4, 21.6), true);
-  assert.equal(isWanted("all", before, false, 4, 21.6), false);
+  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, behind, "own", 4, 21.6)), [false, true, true]);
+  assert.deepEqual(["song", "range", "all"].map((m) => isWanted(m, tail, "own", 4, 21.6)), [false, false, true]);
+  assert.equal(isWanted("song", { start: 4, end: 21.6 }, "song", 4, 21.6), true);
+  assert.equal(isWanted("all", before, "own", 4, 21.6), false);
+});
+
+test("effects of the intro are kept, the end of the host's own intro is not", () => {
+  const heard = (sound, kind) => isWanted("effects", sound, kind, 4, 14);
+  assert.equal(heard({ start: 4, end: 12.8 }, "own"), true); // a track of effects beside the song
+  assert.equal(heard({ start: 13.5, end: 16 }, "own"), true); // the last hit rings on
+  assert.equal(heard({ start: 6, end: 6.4 }, "other"), true); // played by another sprite
+  assert.equal(heard({ start: 0, end: 5.5 }, "other"), false); // the part before
+  assert.equal(heard({ start: 13, end: 30 }, "other"), false); // the part after
+  assert.equal(heard({ start: 5, end: 6 }, "skip"), false); // a sprite that is not part of the intro
 });

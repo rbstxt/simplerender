@@ -1,5 +1,45 @@
 export const SKIP_SPRITE_RE = /(outro|^tn(?:\d+)?\b|サムネ|アウトロ|thumb|thunb|alpha|personal|my\s*intro)/i;
 const INTRO_SPRITE_RE = /(intro|part\s*\d|engine)/i;
+const PART_RE = /(?:^|[^a-z])(?:part|pt|p|パート)\s*[._-]?\s*(\d+)/i;
+
+/** What a sound is to a video: one of its songs, something of another section, or an effect that may belong to it. */
+export function soundKind(plan, sprite, sound) {
+  const songs = plan.songs || [plan];
+  if (songs.some((s) => s.sprite === sprite && s.sound === sound)) return "song";
+  if (songs.some((s) => s.sprite === sprite)) return "own"; // the sprite that also plays the song
+  return SKIP_SPRITE_RE.test(sprite) ? "skip" : "other";
+}
+
+const partNumber = (name) => Number(name.match(PART_RE)?.[1] ?? NaN);
+const songTitle = (name) => name.toLowerCase().replace(/[[(【]?\s*(?:part|pt|パート)\s*[._-]?\s*\d+\s*[\])】]?|\(\d+\)|\d+$/g, "").trim();
+
+/** Whether the names say that `b` continues `a`: Part1 then Part2, or two pieces of one song. */
+function continues(a, b) {
+  if (partNumber(b.sound) > partNumber(a.sound) || partNumber(b.sprite) > partNumber(a.sprite)) return true;
+  const title = songTitle(a.sound);
+  return a.sound !== b.sound && title.length > 5 && title === songTitle(b.sound);
+}
+
+/**
+ * The parts of an intro that changes its style: pieces of music that follow each other without a pause.
+ * The host's own intro also comes right before the main one, so pieces need more in common than that.
+ */
+function partsAround(chosen, groups, loopMs) {
+  const pieces = groups.filter((g) => !SKIP_SPRITE_RE.test(g.sprite)).map((g) => ({ ...g, ...g.occurrences[0] }))
+    .filter((g) => g.tMs < loopMs).sort((a, b) => a.tMs - b.tMs);
+  const follows = (a, b, slackMs) => b.tMs >= a.tMs + 1000 && b.tMs <= a.cutMs + slackMs;
+  const chain = (linked) => {
+    const parts = [pieces.find((g) => g.key === chosen.key)];
+    for (let next; (next = pieces.find((g) => linked(parts.at(-1), g)));) parts.push(next);
+    for (let before; (before = pieces.findLast((g) => linked(g, parts[0])));) parts.unshift(before);
+    return parts;
+  };
+  const named = chain((a, b) => follows(a, b, 1000) && (a.sprite === b.sprite || continues(a, b)));
+  if (named.length > 1) return named;
+  // Without telling names: at least three pieces, none of them credited like somebody's own intro.
+  const tight = chain((a, b) => follows(a, b, 300) && b.tMs >= a.cutMs - 300 && ![a, b].some((g) => /\bby\b/i.test(g.sprite)));
+  return tight.length > 2 ? tight : named;
+}
 
 /**
  * Analyze the scout sound timeline and automatically select the main intro segment.
@@ -32,6 +72,7 @@ export function pickMainIntro(scoutResult, meta, opts) {
       mode: "override",
       sprite: asset.sprite,
       sound: asset.name,
+      songs: [{ sprite: asset.sprite, sound: asset.name }],
       audioPath: asset.path,
       soundStartSec,
       startSec,
@@ -92,7 +133,7 @@ export function pickMainIntro(scoutResult, meta, opts) {
     firstMs: g.occurrences[0].tMs,
     maxEffSec: Math.max(...g.occurrences.map((o) => o.effSec)),
     skipSprite: SKIP_SPRITE_RE.test(g.sprite),
-    introSprite: INTRO_SPRITE_RE.test(g.sprite),
+    introSprite: INTRO_SPRITE_RE.test(g.sprite) && !/\bby\s*@/i.test(g.sprite), // credited: the host's own, made by somebody else
   }));
 
   // Selection priority:
@@ -122,7 +163,7 @@ export function pickMainIntro(scoutResult, meta, opts) {
   const asset = meta.soundAssets.get(chosen.key) || null;
   const decodedDur = asset ? opts.probeDuration?.(asset) : null;
   const soundDur = asset?.jsonDurationSec || decodedDur || chosen.durSec;
-  const soundStartSec = chosen.firstMs / 1000;
+  let soundStartSec = chosen.firstMs / 1000;
 
   // Clamp duration if the project loops or triggers stopAllSounds before the audio ends
   let autoDurSec = soundDur;
@@ -148,14 +189,26 @@ export function pickMainIntro(scoutResult, meta, opts) {
     autoDurSec = Math.min(autoDurSec, firstOcc.effSec);
   }
 
+  const parts = SKIP_SPRITE_RE.test(chosen.sprite) ? [chosen]
+    : partsAround(chosen, [...groups.values()], chosen.occurrences[1]?.tMs ?? Infinity);
+  if (parts.length > 1) {
+    const ownEnd = chosen.firstMs / 1000 + autoDurSec;
+    const last = parts.at(-1);
+    soundStartSec = parts[0].tMs / 1000;
+    const loopSec = (parts[0].occurrences[1]?.tMs ?? Infinity) / 1000;
+    autoDurSec = Math.min(last.key === chosen.key ? ownEnd : last.cutMs / 1000, loopSec) - soundStartSec;
+    reason = "parts";
+  }
+
   const startSec = opts.startSec != null ? opts.startSec : opts.fromStart ? 0 : soundStartSec;
   const durationSec = opts.durationSec != null ? opts.durationSec : opts.fromStart ? soundStartSec + autoDurSec : autoDurSec;
 
   return {
     mode: `auto:${reason}`,
-    sprite: chosen.sprite,
-    sound: chosen.sound,
-    audioPath: asset ? asset.path : null,
+    sprite: parts[0].sprite,
+    sound: parts[0].sound,
+    songs: parts.map(({ sprite, sound }) => ({ sprite, sound })),
+    audioPath: meta.soundAssets.get(parts[0].key)?.path ?? null,
     soundStartSec,
     startSec,
     durationSec,

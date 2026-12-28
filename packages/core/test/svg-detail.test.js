@@ -17,7 +17,7 @@ function setup(t, { texel = (u, v) => 1 + (Math.floor(u * 512) + Math.floor(v * 
   } };
   t.after(() => delete globalThis.document);
   let texture = 0;
-  const detail = createSvgDetail({ stageWidth: 480, stageHeight: 360, renderWidth: 1920, renderHeight: 1440, outWidth: 1920, outHeight: 1080, fromMs: 0, stamps: true, time: () => 0, ...options })(
+  const detail = createSvgDetail({ stageWidth: 480, stageHeight: 360, renderWidth: 1920, renderHeight: 1440, outWidth: 1920, outHeight: 1080, fromMs: () => 0, stamps: true, time: () => 0, ...options })(
     { getParameter: () => 16384, deleteTexture() {} }, {
       upload(picture) {
         made.push(picture);
@@ -37,7 +37,7 @@ test("only costumes larger than the engine can show are drawn again", (t) => {
   assert.equal(find(800), null);
   assert.equal(find(100000, 60000), null); // off the stage
   assert.ok(find(10000));
-  assert.equal(setup(t, { fromMs: 1 }).find(10000), null);
+  assert.equal(setup(t, { fromMs: () => 1 }).find(10000), null);
 });
 
 test("a picture covers the stage, is fine enough, and lands where the whole costume would", (t) => {

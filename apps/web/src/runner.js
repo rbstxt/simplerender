@@ -1,5 +1,6 @@
 /** The job list and the loop that works through it, one render at a time. */
 import { pickMainIntro } from "@simplerender/core/intro.js";
+import { hasBars } from "@simplerender/core/bars.js";
 import { outputLayout } from "@simplerender/core/project.js";
 import { soundMode } from "@simplerender/core/sound.js";
 import { UserError, describeProject, downloadProject, isShare, openProject, prepareProject } from "./project.js";
@@ -9,8 +10,8 @@ export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp:
 export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).indexOf(engine) + 1];
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
-export const CROPS = { auto: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
-export const SOUNDS = { auto: "自動", song: "選んだ曲だけ", range: "大部分が範囲に入る音", all: "範囲で鳴る音すべて" };
+export const CROPS = { auto: "黒帯を自動で切る", crop: "16:9に切り抜き", contain: "全体を16:9に収める", native: "作品の比率のまま" };
+export const SOUNDS = { auto: "自動", effects: "曲と効果音", song: "曲だけ", range: "大部分が範囲に入る音", all: "範囲で鳴る音すべて" };
 const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
@@ -107,8 +108,11 @@ export function rerun(id, patch) {
   work();
 }
 
-/** Runs one phase in a fresh sandboxed frame, and discards it with everything it allocated. */
-function runFrame(message, onProgress, signal) {
+/**
+ * Runs one phase in a fresh sandboxed frame, and discards it with everything it allocated.
+ * `rest`: a promise of what the frame gets when it is known, for a message with `ahead`.
+ */
+function runFrame(message, onProgress, signal, rest) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.sandbox = "allow-scripts";
@@ -116,7 +120,8 @@ function runFrame(message, onProgress, signal) {
     frame.tabIndex = -1;
     frame.src = "/frame.html";
     const { port1, port2 } = new MessageChannel();
-    let watchdog;
+    let watchdog, waiting = Boolean(rest);
+    rest?.then((value) => { waiting = false; port1.postMessage(value); alive(); });
     const settle = (fn, value) => {
       clearTimeout(watchdog);
       window.removeEventListener("message", ready);
@@ -127,7 +132,7 @@ function runFrame(message, onProgress, signal) {
     };
     const alive = () => {
       clearTimeout(watchdog);
-      watchdog = setTimeout(() => settle(reject, new Error("45秒間、応答がありませんでした")), SILENT_MS);
+      if (!waiting) watchdog = setTimeout(() => settle(reject, new Error("45秒間、応答がありませんでした")), SILENT_MS);
     };
     const abort = () => settle(reject, signal.reason);
     const ready = (e) => { if (e.source === frame.contentWindow) frame.contentWindow.postMessage(message, "*", [port2]); };
@@ -157,40 +162,64 @@ async function runJob(id, signal) {
   const { settings } = find(id);
   const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps, ...find(id).source.options });
   const { fps } = settings;
-  const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop });
-  // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
-  for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
-  const config = { ...stage, ...layout, runtimeOptions: stage.twconfig.runtimeOptions, fps, username: find(id).source.options?.username, strict: true, targetNames: sounds.map((t) => t.name) };
+  const config = { ...stage, runtimeOptions: stage.twconfig.runtimeOptions, fps, username: find(id).source.options?.username, strict: true, targetNames: sounds.map((t) => t.name) };
 
   const attempt = async (engine) => {
     const base = { engine, sb3, sounds, config };
-    const scoutKey = `${engine}@${fps}`; // how a project plays can depend on both
-    if (find(id).scoutedWith !== scoutKey) {
-      update(id, { status: "scouting", progress: 0, activeEngine: engine });
-      const scout = await runFrame({ ...base, type: "scout", config: { ...config, renderWidth: stage.stageWidth, renderHeight: stage.stageHeight, skipPen: !readsPixels } },
-        ({ seconds }) => { if (seconds) update(id, { progress: seconds }); }, signal);
-      const assets = new Map(sounds.flatMap((t) => t.sounds.map((s) => [`${t.name}\0${s.name}`,
-        { sprite: t.name, name: s.name, path: s.file, jsonDurationSec: s.duration }])));
-      scout.files = Object.fromEntries([...assets].map(([key, { path }]) => [key, path]));
-      const autoPlan = pickMainIntro(scout, { soundAssets: assets }, { fps });
-      const job = find(id);
-      update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
-    }
-    const { plan } = find(id);
-    // What the pen draws before it is wiped for the last time before the video is never seen.
-    const firstMs = Math.round(plan.startSec * fps) * 1000 / fps;
-    const penFrom = readsPixels ? 0 : find(id).scout.penClears.findLast((ms) => ms <= firstMs + 1e-6) ?? 0;
-    update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine });
-    const result = await runFrame({
-      ...base, config: { ...config, penFrom }, type: "render", blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors, start: plan.startSec, duration: plan.durationSec,
-      soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound },
+    const layoutFor = (bars) => {
+      const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop, bars });
+      // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
+      for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
+      return layout;
+    };
+    const draw = (layout, frameSignal, rest) => runFrame({
+      ...base, config: { ...config, ...layout, penFrom: Infinity }, type: "render", ahead: true, blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors,
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
     }, ({ done, total, fps: speed, seconds, software, lostSounds }) => {
       if (lostSounds) update(id, { notice: `${missing}音を${lostSounds}個読み込めなかったため、その音は入っていません。` });
       else if (software) update(id, { notice: "GPUが使われていないため、時間がかかります。ブラウザのハードウェアアクセラレーションを有効にしてください。" });
       else if (total) update(id, { progress: done / total, speed, before: 0 });
-      else if (seconds && seconds < plan.startSec) update(id, { before: seconds });
-    }, signal);
+      else if (seconds && seconds < find(id).plan.startSec) update(id, { before: seconds });
+    }, frameSignal, rest);
+
+    let layout = layoutFor(), ahead = null;
+    const scoutKey = `${engine}@${fps}`; // how a project plays can depend on both
+    if (find(id).scoutedWith !== scoutKey) {
+      update(id, { status: "scouting", progress: 0, activeEngine: engine });
+      // Loading takes long: the engine that draws loads meanwhile, and is told what to draw afterwards.
+      const { promise, resolve } = Promise.withResolvers(), stop = new AbortController();
+      const early = { start: resolve, stop: () => stop.abort(new Error("not needed")), result: draw(layout, AbortSignal.any([signal, stop.signal]), promise) };
+      early.result.catch(() => { early.failed = true; });
+      ahead = early;
+      try {
+        const scout = await runFrame({ ...base, type: "scout", config: { ...config, renderWidth: stage.stageWidth, renderHeight: stage.stageHeight, skipPen: !readsPixels } },
+          ({ seconds }) => { if (seconds) update(id, { progress: seconds }); }, signal);
+        const assets = new Map(sounds.flatMap((t) => t.sounds.map((s) => [`${t.name}\0${s.name}`,
+          { sprite: t.name, name: s.name, path: s.file, jsonDurationSec: s.duration }])));
+        scout.files = Object.fromEntries([...assets].map(([key, { path }]) => [key, path]));
+        const autoPlan = pickMainIntro(scout, { soundAssets: assets }, { fps });
+        const job = find(id);
+        update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
+      } catch (error) {
+        ahead.stop();
+        throw error;
+      }
+    }
+    const { plan, scout } = find(id);
+    const wanted = layoutFor(hasBars(scout.looks, plan.startSec, plan.startSec + plan.durationSec));
+    if (ahead && (ahead.failed || Object.keys(wanted).some((key) => wanted[key] !== layout[key]))) {
+      ahead.stop();
+      ahead = null;
+    }
+    layout = wanted;
+    // What the pen draws before it is wiped for the last time before the video is never seen.
+    const firstMs = Math.round(plan.startSec * fps) * 1000 / fps;
+    const penFrom = readsPixels ? 0 : scout.penClears.findLast((ms) => ms <= firstMs + 1e-6) ?? 0;
+    update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine });
+    const rest = { penFrom, start: plan.startSec, duration: plan.durationSec,
+      soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound, songs: plan.songs } };
+    ahead?.start(rest);
+    const result = await (ahead ? ahead.result : draw(layout, signal, Promise.resolve(rest)));
     const { buffer, ...stats } = result;
     const old = find(id).result;
     if (old) URL.revokeObjectURL(old.url);

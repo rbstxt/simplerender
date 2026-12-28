@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchRenderBrowser, isSoftwareWebGLRenderer } from "./browser.js";
 import { startFfmpegVideoPipe, concatSegmentsWithAudio, decodeToWav, probeDecodedAudioDurationSec, wavFile } from "./ffmpeg.js";
+import { hasBars } from "@simplerender/core/bars.js";
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { autoPatchEngineClock, inspectProjectFeatures, outputLayout, readTwConfig, resolveBgColor, solidBackdropSvg } from "@simplerender/core/project.js";
 import { readScaffoldingWithVirtualClock, DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/virtual-clock.js";
@@ -94,8 +95,8 @@ function parseArgs(argv) {
     else if (a === "--fps") opts.fps = Number(next());
     else if (a === "--fit") {
       opts.fit = next();
-      if (!["auto", "contain", "cover", "native"].includes(opts.fit)) {
-        throw new Error(`--fit must be auto, contain, cover, or native; got ${opts.fit}`);
+      if (!["auto", "crop", "contain", "cover", "native"].includes(opts.fit)) {
+        throw new Error(`--fit must be auto, crop, contain, cover, or native; got ${opts.fit}`);
       }
     }
     else if (a === "--bg") opts.bg = next();
@@ -110,7 +111,7 @@ function parseArgs(argv) {
     else if (a === "--sound" || a === "--audio-sound") opts.sound = next();
     else if (a === "--sounds") {
       opts.sounds = next();
-      if (!["auto", "song", "range", "all"].includes(opts.sounds)) throw new Error(`--sounds must be auto, song, range, or all; got ${opts.sounds}`);
+      if (!["auto", "effects", "song", "range", "all"].includes(opts.sounds)) throw new Error(`--sounds must be auto, effects, song, range, or all; got ${opts.sounds}`);
     }
     else if (a === "--start") opts.startSec = Number(next());
     else if (a === "--duration") opts.durationSec = Number(next());
@@ -221,6 +222,8 @@ async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, 
     ["/", { type: "text/html; charset=utf-8", body: fs.readFileSync(HARNESS_HTML) }],
     ["/scaffolding-min.js", { type: "text/javascript; charset=utf-8", body: readScaffoldingWithVirtualClock({ days2000Offset }) }],
     ["/__scratch/zsmb.js", { type: "text/javascript; charset=utf-8", body: Buffer.from(buildZsmbBrowserBundle(), "utf8") }],
+    ["/__scratch/bars.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/bars.js"))) }],
+    ["/__scratch/intro.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/intro.js"))) }],
     ["/__scratch/sound.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/sound.js"))) }],
     ["/__scratch/svg-detail.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/svg-detail.js"))) }],
     ["/__scratch/project.sb3", { type: "application/octet-stream", body: fs.readFileSync(patchedSb3Path) }],
@@ -330,8 +333,8 @@ export async function renderScratchProject(opts) {
     noEnginePatch: opts.noEnginePatch,
   });
 
-  const { outWidth, outHeight, renderWidth, renderHeight, fit: fitMode } = outputLayout(meta, opts);
-  const expectedFrameBytes = (outWidth * outHeight * 3) / 2;
+  let { outWidth, outHeight, renderWidth, renderHeight, fit: fitMode } = outputLayout(meta, opts);
+  let expectedFrameBytes = (outWidth * outHeight * 3) / 2;
 
   console.error(
     `[simplerender] ${path.basename(opts.sb3)} | stage=${meta.stageWidth}x${meta.stageHeight} -> render=${renderWidth}x${renderHeight} out=${outWidth}x${outHeight}@${opts.fps} fit=${fitMode}` +
@@ -394,7 +397,7 @@ export async function renderScratchProject(opts) {
     await scoutBrowser.close();
     browsers = [];
 
-    const { clearSteps, ...timeline } = scoutResult;
+    const { clearSteps, looks, ...timeline } = scoutResult;
     const soundEvents = scoutResult.events.filter((e) => !e.stop);
     console.error(`[simplerender] scout: simulated ${scoutResult.simulatedSec}s in ${(scoutResult.wallMs / 1000).toFixed(1)}s | gpu=${scoutEnv.webglRenderer} | ${soundEvents.length} sound events`);
     for (const ev of soundEvents.slice(0, 12)) {
@@ -410,6 +413,13 @@ export async function renderScratchProject(opts) {
         `start=${plan.startSec.toFixed(3)}s duration=${plan.durationSec.toFixed(3)}s (audioOffset=${plan.audioOffsetSec.toFixed(3)}s)`,
     );
 
+    const bars = hasBars(looks, plan.startSec, plan.startSec + plan.durationSec);
+    if (opts.fit === "auto" && bars === false) {
+      ({ outWidth, outHeight, renderWidth, renderHeight, fit: fitMode } = outputLayout(meta, { ...opts, bars }));
+      expectedFrameBytes = (outWidth * outHeight * 3) / 2;
+      console.error(`[simplerender] the intro uses all of its ${meta.stageWidth}x${meta.stageHeight} stage: out=${outWidth}x${outHeight}`);
+    }
+
     if (opts.scoutOnly) {
       const report = {
         sb3: path.basename(opts.sb3),
@@ -418,7 +428,8 @@ export async function renderScratchProject(opts) {
         patchedClockHz: meta.patchedClockHz,
         gpu: scoutEnv.webglRenderer,
         scout: timeline,
-        fit: baseInit.fit,
+        fit: fitMode,
+        bars,
         plan: { ...plan, audioPath: undefined },
       };
       if (opts.statsOut) {
@@ -434,7 +445,7 @@ export async function renderScratchProject(opts) {
     // Another engine may wipe the pen some steps apart from the one that was watched.
     const penFrom = Math.max(0, resumeDrawingStep - 5) * 1000 / opts.fps;
     const renderInit = { ...baseInit, startMs, resumeDrawingStep, penFrom, engine: opts.engine,
-      outWidth, outHeight, svgUpscale: opts.svgUpscale, readsColors: meta.features.readsColors,
+      outWidth, outHeight, renderWidth, renderHeight, fit: fitMode, svgUpscale: opts.svgUpscale, readsColors: meta.features.readsColors,
       twconfig: meta.twconfig, days2000Offset: opts.days2000Offset };
     if (opts.engine) console.error(`[simplerender] rendering with ${opts.engine}`);
 
@@ -549,7 +560,7 @@ export async function renderScratchProject(opts) {
       const { rate, samples, lost } = await page.evaluate((p) => window.__mixSound(p),
         { heard, start: startStep / opts.fps, duration: totalFrames / opts.fps, files,
           mode: soundMode(opts.sounds, { ...plan, ranged: opts.startSec != null || opts.durationSec != null || opts.fromStart }),
-          song: { sprite: plan.sprite, sound: plan.sound } });
+          song: { sprite: plan.sprite, sound: plan.sound, songs: plan.songs } });
       if (lost.length) console.error(`[simplerender] WARNING: these sounds could not be read and are missing: ${lost.join(", ")}`);
       if (!samples) return null;
       const parts = [];

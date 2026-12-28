@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickMainIntro } from "../src/intro.js";
+import { pickMainIntro, soundKind } from "../src/intro.js";
 
 const play = (sprite, tMs, durSec, sound = "Music") => ({ sprite, tMs, durSec, sound });
 const plan = (events, opts = {}) => pickMainIntro({ events, simulatedSec: 55 }, { soundAssets: new Map() }, opts);
@@ -37,4 +37,29 @@ test("repeated short lead-in is excluded from the end of the first loop", () => 
   assert.equal(plan(events).durationSec, 13.034);
   events[3].sound = "unrelated";
   assert.equal(plan(events).durationSec, 13.4);
+});
+
+test("an intro of several styles is taken from its first part", () => {
+  const styles = [play("Engine", 17, 5.61, "Part1"), play("Sprite1", 5750, 2.72, "Part2 (3)"), play("Intro", 8500, 2.67, "Part3 (1)"), play("Part1", 11283, 5.48, "Part4")];
+  const p = plan(styles);
+  assert.deepEqual([p.startSec, p.songs.length, +p.durationSec.toFixed(3)], [0.017, 4, 16.746]);
+  assert.equal(soundKind(p, "Sprite1", "Part2 (3)"), "song");
+  // The first part repeats when the project loops: the scout stops there.
+  const looped = plan([...styles, play("Engine", 17000, 5.61, "Part1")]);
+  assert.deepEqual([looped.startSec, looped.songs.length], [0.017, 4]);
+});
+
+test("the host's own intro is not a style of the main one", () => {
+  for (const own of ["My Intro by @a", "Intro by @a"]) {
+    const p = plan([play(own, 3000, 14, "Uprise"), play("Intro - b", 17000, 7.5, "Escape")]);
+    assert.deepEqual([p.startSec, p.songs.length], [17, 1]);
+    const parts = plan([play(own, 3000, 14, "Uprise"), play("a", 17000, 4, "[Part1] Feel"), play("b", 21000, 4, "[Part2] Feel")]);
+    assert.deepEqual([parts.startSec, parts.songs.length], [17, 2]);
+  }
+});
+
+test("a track of effects beside the song is not a part", () => {
+  const p = plan([play("Intro", 1000, 8.84, "Song"), play("Intro", 1000, 8.77, "Slice SFX"), play("Intro", 11380, 8.84, "Song")]);
+  assert.deepEqual([p.startSec, p.sound, p.durationSec], [1, "Song", 8.84]);
+  assert.equal(soundKind(p, "Intro", "Slice SFX"), "own");
 });

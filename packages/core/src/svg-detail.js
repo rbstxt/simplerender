@@ -96,7 +96,7 @@ const SCATTERING = 2 | 4 | 8 | 16;
 /**
  * @param {object} options
  *   `stageWidth`, `stageHeight`: in stage units; `renderWidth`, `renderHeight`: of the engine's canvas, in pixels;
- *   `outWidth`, `outHeight`: the middle of it that the video shows; `fromMs`: when to begin, by `time()`;
+ *   `outWidth`, `outHeight`: the middle of it that the video shows; `fromMs()`: when to begin, by `time()`;
  *   `stamps`: also draw stamps finely. Not for projects whose scripts read colors, which the pen layer is part of.
  * @returns what an engine calls with its WebGL context, `upload(picture)`, which returns a texture as
  *   `uploadTexture` does, `release(entry)`, and `inUse()`, which lists textures that wait to be drawn
@@ -209,10 +209,10 @@ export const createSvgDetail = ({ stageWidth, stageHeight, renderWidth, renderHe
   return {
     stamps,
     /** Whether a costume needs a finer picture. `scale`: the finest the engine has; `needed`: pixels per unit of the costume. */
-    wants: (needed, scale) => needed > scale * ENOUGH && time() >= fromMs,
+    wants: (needed, scale) => needed > scale * ENOUGH && time() >= fromMs(),
     /** Engines skip pen drawings that repeat. Whether the next ones must be drawn again: once, at the beginning. */
     begins() {
-      if (begun || time() < fromMs) return false;
+      if (begun || time() < fromMs()) return false;
       return begun = true;
     },
     /** Call before every step. Removes pictures that are no longer drawn. */

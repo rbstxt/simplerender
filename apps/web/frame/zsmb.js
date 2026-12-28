@@ -4,6 +4,9 @@
  *
  * All working arrays live in one storage buffer `m`; every dispatch gets its offsets from a
  * uniform. The dispatch list depends only on the frame size, so it is built once per frame slot.
+ * What the estimate cannot explain is not blurred: `trust` checks every place's motion against the
+ * other picture, and `gate` stops the search when most of the picture has no match (a cut) or nothing
+ * moved. The first picture after a cut takes its motion from the one after it, whose field is needed anyway.
  * Field rows run bottom-up like the WebGL original, because the matching sweeps depend on order.
  */
 const SENSITIVITY = 0.7;
@@ -18,13 +21,15 @@ const gaussian = (radius) => {
 const KERNELS = [[1, 4, 6, 4, 1].map((v) => v / 16), gaussian(5), gaussian(7)];
 const KERNEL_OFFSETS = [0, 5, 16];
 const BINOMIAL = 0, G5 = 1, G7 = 2;
+const SLOTS = 3; // the pictures before, at and after the drawn one
+const STOPPED = 0, SEARCHING = 1, STILL = 2; // m[slot]: what the search between a picture and the one before found
 
 const COMMON = /* wgsl */ `
 struct P {
   src: u32, dst: u32, a: u32, b: u32,
   w: u32, h: u32, nw: u32, nh: u32,
   ch: u32, k: u32, taps: u32, dir: u32,
-  f: f32, n: u32, vec: u32, pad: u32,
+  f: f32, n: u32, vec: u32, gate: u32, // gate: 1 + the slot whose search this belongs to, or 0
 };
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(2) var frame: texture_2d<f32>;
@@ -35,6 +40,8 @@ const COMPUTE = /* wgsl */ `
 ${COMMON}
 @group(0) @binding(1) var<storage, read_write> m: array<f32>;
 const KERNEL = array<f32, 31>(${KERNELS.flat().map((v) => v.toPrecision(9)).join(", ")});
+
+fn stopped() -> bool { return p.gate > 0u && m[p.gate - 1u] != 1.0; }
 
 fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
   let q = clamp(pos, vec2f(0.0), vec2f(f32(w - 1u), f32(h - 1u)));
@@ -54,6 +61,7 @@ fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
 }
 
 @compute @workgroup_size(64) fn blur(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   if (id.x >= p.n) { return; }
   let c = id.x % p.ch;
   let i = id.x / p.ch;
@@ -71,6 +79,7 @@ fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
 
 // w,h -> nw,nh. Vectors are rescaled to the new pixel size and multiplied by f.
 @compute @workgroup_size(64) fn resize(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   if (id.x >= p.n) { return; }
   let c = id.x % p.ch;
   let i = id.x / p.ch;
@@ -84,11 +93,13 @@ fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
 }
 
 @compute @workgroup_size(64) fn scale(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   if (id.x < p.n) { m[p.dst + id.x] = select(m[p.dst + id.x] * p.f, 0.0, p.f == 0.0); }
 }
 
 // a: image, dst: gradient (2 channels), b: structure tensor (3 channels)
 @compute @workgroup_size(64) fn gradient(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   let i = id.x;
   if (i >= p.n) { return; }
   let x = i % p.w;
@@ -108,6 +119,7 @@ fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
 
 // a: current, b: previous, src: vectors, nw: gradient offset
 @compute @workgroup_size(64) fn residual(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   let i = id.x;
   if (i >= p.n) { return; }
   let q = vec2f(f32(i % p.w) + m[p.src + 2u * i], f32(i / p.w) + m[p.src + 2u * i + 1u]);
@@ -121,6 +133,7 @@ fn lerp4(base: u32, w: u32, h: u32, pos: vec2f, ch: u32, c: u32) -> f32 {
 
 // a: tensor, b: smoothed residual, dst: vectors
 @compute @workgroup_size(64) fn solve(@builtin(global_invocation_id) id: vec3u) {
+  if (stopped()) { return; }
   let i = id.x;
   if (i >= p.n) { return; }
   let xx = m[p.a + 3u * i];
@@ -152,7 +165,7 @@ fn score(x: i32, y: i32, v: vec2f) -> f32 {
 @compute @workgroup_size(32) fn sweep(@builtin(global_invocation_id) id: vec3u) {
   let horizontal = p.dir < 2u;
   let lines = select(p.w, p.h, horizontal) - 2u;
-  if (id.x >= lines) { return; }
+  if (id.x >= lines || stopped()) { return; }
   let line = i32(id.x) + 1;
   let length = i32(select(p.h, p.w, horizontal)) - 2;
   let back = (p.dir & 1u) == 1u;
@@ -178,6 +191,7 @@ fn copyVector(to: u32, from_: u32) {
   m[p.dst + 2u * to + 1u] = m[p.dst + 2u * from_ + 1u];
 }
 @compute @workgroup_size(1) fn edges() {
+  if (stopped()) { return; }
   for (var x = 0u; x < p.w; x++) {
     copyVector(x, p.w + x);
     copyVector((p.h - 1u) * p.w + x, (p.h - 2u) * p.w + x);
@@ -186,6 +200,95 @@ fn copyVector(to: u32, from_: u32) {
     copyVector(y * p.w, y * p.w + 1u);
     copyVector(y * p.w + p.w - 1u, y * p.w + p.w - 2u);
   }
+}
+
+// Whether anything changed between picture a and b: rows first, then all of them.
+@compute @workgroup_size(16) fn probe(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= p.h) { return; }
+  var changed = 0.0;
+  for (var i = id.x * p.w; i < (id.x + 1u) * p.w; i++) { changed = max(changed, abs(m[p.a + i] - m[p.b + i])); }
+  m[p.dst + id.x] = changed;
+}
+@compute @workgroup_size(1) fn probed() {
+  var changed = 0.0;
+  for (var y = 0u; y < p.h; y++) { changed = max(changed, m[p.src + y]); }
+  m[p.gate - 1u] = select(${STILL}.0, ${SEARCHING}.0, changed > 0.5);
+}
+
+/**
+ * How well a patch of picture a matches picture b moved by v, 0 to 1, and how much the place changed.
+ * Differences in brightness alone do not count: flashes and fades have motion too.
+ */
+fn check(at: vec2f, v: vec2f, a: u32, b: u32) -> vec2f {
+  var still: array<f32, 25>;
+  var moved: array<f32, 25>;
+  var means = vec2f(0.0);
+  for (var i = 0; i < 25; i++) {
+    let q = at + vec2f(f32(i % 5 - 2), f32(i / 5 - 2));
+    let own = lerp4(a, p.w, p.h, q, 1u, 0u);
+    still[i] = own - lerp4(b, p.w, p.h, q, 1u, 0u);
+    moved[i] = own - lerp4(b, p.w, p.h, q + v, 1u, 0u);
+    means += vec2f(still[i], moved[i]);
+  }
+  means /= 25.0;
+  var errors = vec2f(0.0);
+  for (var i = 0; i < 25; i++) { errors += abs(vec2f(still[i], moved[i]) - means); }
+  errors /= 25.0;
+  return vec2f(1.0 - smoothstep(0.45, 0.85, max(0.0, errors.y - 1.0) / (errors.x + 1.5)), errors.x);
+}
+fn vector(base: u32, at: vec2f) -> vec2f {
+  return vec2f(lerp4(base, p.w, p.h, at, 2u, 0u), lerp4(base, p.w, p.h, at, 2u, 1u));
+}
+fn place(i: u32) -> vec2f { return vec2f(f32(i % p.w), f32(i / p.w)); }
+
+// a, b: pictures, src: vectors, dst: trust and change
+@compute @workgroup_size(64) fn trust(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= p.n || stopped()) { return; }
+  let result = check(place(i), vec2f(m[p.src + 2u * i], m[p.src + 2u * i + 1u]), p.a, p.b);
+  m[p.dst + 2u * i] = result.x;
+  m[p.dst + 2u * i + 1u] = result.y;
+}
+
+// Stops the search if more than nw% of the picture changed and nh% of that has no match.
+@compute @workgroup_size(16) fn gate(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= p.h || stopped()) { return; }
+  var sum = vec2f(0.0);
+  for (var i = id.x * p.w; i < (id.x + 1u) * p.w; i++) {
+    if (m[p.src + 2u * i + 1u] > 4.0) { sum += vec2f(1.0, 1.0 - m[p.src + 2u * i]); }
+  }
+  m[p.dst + 2u * id.x] = sum.x;
+  m[p.dst + 2u * id.x + 1u] = sum.y;
+}
+@compute @workgroup_size(1) fn gated() {
+  if (stopped()) { return; }
+  var sum = vec2f(0.0);
+  for (var y = 0u; y < p.h; y++) { sum += vec2f(m[p.src + 2u * y], m[p.src + 2u * y + 1u]); }
+  if (sum.x * 100.0 > f32(p.nw * p.n) && sum.y * 100.0 > f32(p.nh) * sum.x) { m[p.gate - 1u] = ${STOPPED}.0; }
+}
+
+// The motion to draw with. a: picture, b: the next one, src: vectors, k: trust, nw: vectors of the next one,
+// ch: its slot, dir: 1 without a picture before, 2 without one after.
+@compute @workgroup_size(64) fn pick(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= p.n) { return; }
+  let state = select(m[p.gate - 1u], ${STOPPED}.0, p.dir == 1u);
+  var v = vec2f(0.0);
+  if (state != ${STILL}.0) {
+    var missing = 1.0;
+    if (state == ${SEARCHING}.0) {
+      let known = m[p.k + 2u * i];
+      v = known * vec2f(m[p.src + 2u * i], m[p.src + 2u * i + 1u]);
+      missing = (1.0 - known) * smoothstep(1.5, 4.0, m[p.k + 2u * i + 1u]); // what stands still needs none
+    }
+    if (missing > 0.0 && p.dir != 2u && m[p.ch] == ${SEARCHING}.0) {
+      let at = place(i);
+      let next = vector(p.nw, at - vector(p.nw, at)); // where this place went
+      v += missing * check(at, -next, p.a, p.b).x * next;
+    }
+  }
+  m[p.dst + 2u * i] = v.x;
+  m[p.dst + 2u * i + 1u] = v.y;
 }
 `;
 
@@ -217,7 +320,8 @@ fn motion(q: vec2f) -> vec2f {
   let reach = 0.5 * p.f * motion(up * grid) / grid * vec2f(1.0, -1.0);
   let len = length(reach);
   if (len < 0.000001) { return vec4f(own, 1.0); }
-  let n = i32(min(2048.0, max(2.0, floor(len + 1.0))));
+  // Between two pixels the sampler averages both, so long trails take every second position.
+  let n = i32(min(2048.0, max(2.0, select(len, 16.0 + (len - 16.0) * 0.5, len > 16.0) + 1.0)));
   let step = reach / f32(n - 1);
   var sum = own;
   var total = 1.0;
@@ -238,32 +342,37 @@ fn motion(q: vec2f) -> vec2f {
 }
 `;
 
-const ENTRY_POINTS = ["grey", "blur", "resize", "subtract", "scale", "gradient", "residual", "solve", "sweep", "edges"];
+const ENTRY_POINTS = ["grey", "blur", "resize", "subtract", "scale", "gradient", "residual", "solve", "sweep", "edges", "probe", "probed", "trust", "gate", "gated", "pick"];
 
 /** The list of dispatches for one frame size, and where the resulting vectors are. */
 function planField(width, height) {
-  let top = 0;
+  let top = SLOTS; // after the states of the searches
   const alloc = (n) => { const at = top; top += n; return at; };
   const iw = Math.max(6, Math.floor(width / ANALYSIS_DIVISOR));
   const ih = Math.max(6, Math.floor(height / ANALYSIS_DIVISOR));
+  const slots = (make) => Array.from({ length: SLOTS }, (_, slot) => make(slot));
   const levels = [];
   for (let w = Math.max(3, iw >> 1), h = Math.max(3, ih >> 1); w >= 3 && h >= 3; w >>= 1, h >>= 1) {
-    levels.push({ w, h, image: [alloc(w * h), alloc(w * h)] });
+    levels.push({ w, h, image: slots(() => alloc(w * h)) });
   }
   const full = iw * ih, n0 = levels[0].w * levels[0].h;
   const temp = alloc(Math.max(full, 3 * n0)), work = alloc(full), low = alloc(full);
   const grad = alloc(2 * n0), tensor = alloc(3 * n0), b = alloc(2 * n0);
-  const vectors = [alloc(2 * n0), alloc(2 * n0)];
+  const temporary = alloc(2 * n0), field = alloc(2 * n0);
+  const vectors = slots(() => alloc(2 * n0)), trusted = slots(() => alloc(2 * n0));
+  // A cut is known from a coarse level: finer ones would only look for matches that do not exist.
+  const early = Math.min(2, levels.length - 1);
+  for (const level of new Set([levels[0], levels[early]])) level.grey = slots(() => alloc(level.w * level.h));
 
-  let list;
-  const run = (kernel, params, groups) => list.push({ kernel, params, groups: groups ?? Math.ceil(params.n / 64) });
+  let list, gate = 0;
+  const run = (kernel, params, groups) => list.push({ kernel, params: { gate, ...params }, groups: groups ?? Math.ceil(params.n / 64) });
   const blur = (src, dst, w, h, ch, kernel) => {
     const base = { w, h, ch, n: w * h * ch, k: KERNEL_OFFSETS[kernel], taps: KERNELS[kernel].length };
     run("blur", { ...base, src, dst: temp, dir: 0 });
     run("blur", { ...base, src: temp, dst, dir: 1 });
   };
 
-  const pyramids = [0, 1].map((slot) => {
+  const pyramids = slots((slot) => {
     list = [];
     run("grey", { dst: work, w: iw, h: ih, n: full });
     blur(work, low, iw, ih, 1, BINOMIAL);
@@ -271,6 +380,7 @@ function planField(width, height) {
     for (const level of levels) {
       run("resize", { src: low, dst: work, w, h, nw: level.w, nh: level.h, ch: 1, n: level.w * level.h });
       ({ w, h } = level);
+      if (level.grey) run("resize", { src: work, dst: level.grey[slot], w, h, nw: w, nh: h, ch: 1, n: w * h });
       blur(work, low, w, h, 1, BINOMIAL);
       run("subtract", { a: work, b: low, dst: level.image[slot], n: w * h });
     }
@@ -280,21 +390,30 @@ function planField(width, height) {
   const depth = Math.max(0, levels.length + 2 * Math.log2(SENSITIVITY));
   const start = Math.min(levels.length - 1, Math.floor(depth));
   const fraction = depth >= levels.length ? 1 : depth - start;
-  let field;
-  const fields = [0, 1].map((slot) => {
+  const fields = slots((slot) => {
+    const before = (slot + SLOTS - 1) % SLOTS;
+    const [base] = levels;
     list = [];
-    let v = 0;
+    gate = slot + 1;
+    run("probe", { a: base.grey[slot], b: base.grey[before], dst: work, w: base.w, h: base.h }, Math.ceil(base.h / 16));
+    run("probed", { src: work, h: base.h }, 1);
+    // The vectors change places at every level and end where the drawing looks for them.
+    let vec = start % 2 ? temporary : vectors[slot], old = start % 2 ? vectors[slot] : temporary;
+    const verify = ({ w, h, grey }, area, lost) => {
+      run("trust", { a: grey[slot], b: grey[before], src: vec, dst: trusted[slot], w, h, n: w * h });
+      run("gate", { src: trusted[slot], dst: work, w, h }, Math.ceil(h / 16));
+      run("gated", { src: work, h, n: w * h, nw: area, nh: lost }, 1);
+    };
     for (let l = start; l >= 0; l--) {
       const { w, h, image } = levels[l];
-      const n = w * h, a = image[slot], prev = image[1 - slot];
+      const n = w * h, a = image[slot], prev = image[before];
       if (l === start) {
-        run("scale", { dst: vectors[v], n: 2 * n, f: 0 });
+        run("scale", { dst: vec, n: 2 * n, f: 0 });
       } else {
         const from = levels[l + 1];
-        run("resize", { src: vectors[v], dst: vectors[1 - v], w: from.w, h: from.h, nw: w, nh: h, ch: 2, vec: 1, n: 2 * n });
-        v = 1 - v;
+        [vec, old] = [old, vec];
+        run("resize", { src: old, dst: vec, w: from.w, h: from.h, nw: w, nh: h, ch: 2, vec: 1, n: 2 * n });
       }
-      const vec = vectors[v];
       const sweeps = () => {
         for (let dir = 0; dir < 4; dir++) {
           run("sweep", { a, b: prev, dst: vec, w, h, dir }, Math.ceil(((dir < 2 ? h : w) - 2) / 32));
@@ -312,11 +431,20 @@ function planField(width, height) {
       }
       if (l !== 0) sweeps();
       if (l === start) run("scale", { dst: vec, n: 2 * n, f: fraction });
+      if (l === early && l > 0) verify(levels[l], 50, 75);
     }
-    field = { src: vectors[v], w: levels[0].w, h: levels[0].h };
+    verify(base, 25, 55);
+    gate = 0;
     return list;
   });
-  return { size: top, pyramids, fields, field };
+  // dir: 0 between two pictures, 1 for the first, 2 for the last
+  const picks = [0, 1, 2].map((dir) => slots((slot) => {
+    const next = (slot + 1) % SLOTS, { w, h, grey } = levels[0];
+    list = [];
+    run("pick", { gate: slot + 1, a: grey[slot], b: grey[next], src: vectors[slot], k: trusted[slot], nw: vectors[next], ch: next, dst: field, dir, w, h, n: n0 });
+    return list;
+  }));
+  return { size: top, pyramids, fields, picks, field: { src: field, w: levels[0].w, h: levels[0].h } };
 }
 
 /** Takes stage pictures, writes blurred frames to `canvas`. `amount` 0 turns the blur off. */
@@ -368,8 +496,9 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
     view.setFloat32(at + 48, params.f ?? 0, true);
     view.setUint32(at + 52, params.n ?? 0, true);
     view.setUint32(at + 56, params.vec ?? 0, true);
+    view.setUint32(at + 60, params.gate ?? 0, true);
   };
-  const lists = [...plan.pyramids, ...plan.fields];
+  const lists = [...plan.pyramids, ...plan.fields, ...plan.picks.flat()];
   const view = new DataView(new ArrayBuffer(256 * lists.reduce((n, l) => n + l.length, 0)));
   let at = 0;
   for (const list of lists) for (const d of list) { d.offset = at; writeParams(view, at, d.params); at += 256; }
@@ -384,7 +513,8 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
   const drawParams = upload(drawView.buffer, GPUBufferUsage.UNIFORM);
   const memory = device.createBuffer({ size: plan.size * 4, usage: GPUBufferUsage.STORAGE });
   const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
-  const frames = [0, 1].map(() => device.createTexture({
+  const slots = Array.from({ length: SLOTS }, (_, i) => i);
+  const frames = slots.map(() => device.createTexture({
     size: [width, height],
     format: "rgba8unorm",
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -398,8 +528,8 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
       { binding: 3, resource: sampler },
     ],
   });
-  const groups = [0, 1].map((i) => group(layout, { buffer: params, size: 64 }, i));
-  const drawGroups = [0, 1].map((i) => group(drawLayout, { buffer: drawParams }, i));
+  const groups = slots.map((i) => group(layout, { buffer: params, size: 64 }, i));
+  const drawGroups = slots.map((i) => group(drawLayout, { buffer: drawParams }, i));
 
   const dispatch = (pass, list, slot) => {
     for (const d of list) {
@@ -412,9 +542,10 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
   return {
     device,
     info: adapter.info,
-    /** Copies the stage into slot 0 or 1, centred: cut where it is larger, black where smaller. */
-    capture(source, slot) {
+    /** Copies picture `frame` of the stage, centred: cut where it is larger, black where smaller. */
+    capture(source, frame) {
       if (failure) throw failure;
+      const slot = frame % SLOTS;
       const dx = Math.round((width - source.width) / 2), dy = Math.round((height - source.height) / 2);
       device.queue.copyExternalImageToTexture(
         { source, origin: [Math.max(0, -dx), Math.max(0, -dy)] },
@@ -425,15 +556,17 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
       const encoder = device.createCommandEncoder();
       const pass = encoder.beginComputePass();
       dispatch(pass, plan.pyramids[slot], slot);
+      if (frame) dispatch(pass, plan.fields[slot], slot);
       pass.end();
       device.queue.submit([encoder.finish()]);
     },
-    /** Draws the frame in `slot`, blurred along its motion against the other slot. */
-    draw(slot) {
+    /** Draws picture `frame`, blurred along its motion. The one after it has to be captured, unless it is the `last`. */
+    draw(frame, last) {
+      const slot = frame % SLOTS;
       const encoder = device.createCommandEncoder();
-      if (amount) {
+      if (amount && !(last && !frame)) {
         const pass = encoder.beginComputePass();
-        dispatch(pass, plan.fields[slot], slot);
+        dispatch(pass, plan.picks[last ? 2 : frame ? 0 : 1][slot], slot);
         pass.end();
       }
       const pass = encoder.beginRenderPass({

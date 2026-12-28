@@ -31,12 +31,13 @@ Options:
   --blur-amount <0..1>         ZSMB strength (default: 0.5)
   --blur-sensitivity <0..1>    ZSMB sensitivity (default: 0.7)
   --blur-quality <n>           ZSMB analysis quality (default: 1)
-  --fit <auto|contain|cover|native> Stage scaling (default: auto = always cut top/bottom to fill 16:9)
+  --fit <auto|crop|contain|cover|native> Stage scaling (default: auto = cut black bars to 16:9, keep 4:3 intros whole)
   --bg <original|green|#hex>   Stage background replacement (default: original)
   --sound <name>               Force specific sound track name
   --start <sec>                Override start time from green flag (seconds)
-  --sounds <auto|song|range|all> Sounds in the video: only the chosen song, those mostly in the range, or all
-                               (default: auto = song, or range with --start/--duration)
+  --sounds <auto|effects|song|range|all> Sounds in the video: the chosen song and its effects, only the song,
+                               those mostly in the range, or all
+                               (default: auto = effects, or range with --start/--duration)
   --duration <sec>             Override render duration (seconds)
   --from-start                 Render from t=0 (green flag) instead of skipping pre-roll
   --days2000-offset <days>     Virtual start for 'days since 2000' (default: 9496.25)

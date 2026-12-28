@@ -3,7 +3,8 @@
  * The page that opened the frame sends one message with a port and discards the frame afterwards.
  */
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
-import { SKIP_SPRITE_RE } from "@simplerender/core/intro.js";
+import { SKIP_SPRITE_RE, soundKind } from "@simplerender/core/intro.js";
+import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
 import { createSvgDetail, matrixOf, uploadTexture } from "@simplerender/core/svg-detail.js";
 import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
@@ -13,6 +14,7 @@ import { createPostProcessor } from "./zsmb.js";
 const SCOUT_SECONDS = 55;
 const SCOUT_WALL_MS = 35000;
 const SCOUT_FOUND_WALL_MS = 15000; // enough once a main track is known: the rest only refines it
+const SILENT_END_SECONDS = 10; // nothing follows an intro after such a pause
 const LOAD_MS = 90000;
 
 // The engines fetch their own files by absolute path.
@@ -65,7 +67,7 @@ async function openEngine(job, onSound, onPenClear) {
     Object.assign(config, { matrixOf, uploadTexture, svgDetail: createSvgDetail({
       ...config, stamps: !job.readsColors, time: () => ms,
       // What is drawn long before the video is almost always wiped before it starts.
-      fromMs: job.start * 1000 - 250,
+      fromMs: () => job.start * 1000 - 250,
     }) });
   }
   const { fps } = config;
@@ -80,6 +82,8 @@ async function openEngine(job, onSound, onPenClear) {
     canvas: player.canvas,
     webglRenderer,
     time: () => ms,
+    /** For an engine that was loaded before it was known what to draw. */
+    set penFrom(value) { config.penFrom = value; },
     async stepTo(step) {
       if (next === 0) player.greenFlag();
       while (next <= step) {
@@ -99,6 +103,7 @@ async function openEngine(job, onSound, onPenClear) {
       }
     },
     draw: () => player.draw(),
+    showPen: (on) => job.config.skipPen && player.showPen(on),
   };
 }
 
@@ -112,9 +117,12 @@ async function scout(job) {
   }, (tMs) => { if (penClears.at(-1) !== tMs) penClears.push(tMs); });
   const { fps } = job.config;
   const started = performance.now();
+  const lookout = createLookout(engine, { fps, width: job.config.stageWidth, height: job.config.stageHeight });
   let step = 0;
   for (; step <= SCOUT_SECONDS * fps; step++) {
+    lookout.before(step);
     await engine.stepTo(step);
+    lookout.after(step);
     const wallMs = performance.now() - started;
     if (wallMs > SCOUT_WALL_MS) break;
     if (step % 16) continue;
@@ -123,8 +131,9 @@ async function scout(job) {
     const again = music.find((e, i) => music.findIndex((o) => o.sprite === e.sprite && o.sound === e.sound) < i);
     if (again && engine.time() >= again.tMs + 1000) break;
     if (music.length && wallMs > SCOUT_FOUND_WALL_MS) break;
+    if (music.length && engine.time() / 1000 > SILENT_END_SECONDS + Math.max(...events.map((e) => (e.stop ? 0 : e.tMs / 1000 + e.durSec)))) break;
   }
-  return { events, penClears, simulatedSec: step / fps, wallMs: performance.now() - started };
+  return { events, penClears, looks: lookout.looks, simulatedSec: step / fps, wallMs: performance.now() - started };
 }
 
 async function openOutput(canvas, job) {
@@ -162,6 +171,10 @@ async function render(job) {
     createPostProcessor(canvas, { width: outWidth, height: outHeight, amount: job.blur }),
   ]);
   if (/swiftshader|llvmpipe|basic render/i.test(engine.webglRenderer)) job.progress({ software: true });
+  if (job.rest) {
+    Object.assign(job, await job.rest);
+    engine.penFrom = job.penFrom;
+  }
   const { output, picture, sound } = await openOutput(canvas, job);
   const first = Math.round(job.start * fps);
   const total = Math.max(1, Math.ceil(job.duration * fps - 1e-9));
@@ -171,20 +184,21 @@ async function render(job) {
     if (frame <= captured) return;
     await engine.stepTo(first + frame);
     engine.draw(); // same task as the copy: the canvas does not keep its picture after that
-    post.capture(engine.canvas, frame & 1);
+    post.capture(engine.canvas, frame);
     captured = frame;
   };
   const started = performance.now();
-  let last = 0, drawing; // when the first frame was there
+  let told = 0, drawing; // when the first frame was there
   for (let i = 0; i < total; i++) {
     await capture(i);
     drawing ??= performance.now();
-    if (i === 0 && job.blur) await capture(1); // the first frame takes its motion from the second
-    post.draw(i & 1);
+    const last = i + 1 === total;
+    if (job.blur && !last) await capture(i + 1); // a frame can take its motion from the next one
+    post.draw(i, last);
     await picture.add(i / fps, 1 / fps); // waits while the encoder is full
     const now = performance.now();
-    if (now - last > 50 || i + 1 === total) {
-      last = now;
+    if (now - told > 50 || last) {
+      told = now;
       job.progress({ done: i + 1, total, fps: (i + 1) / (now - drawing) * 1000 });
       await breathe();
     }
@@ -195,7 +209,7 @@ async function render(job) {
     let lost = 0;
     await sound.add(await mixSounds(heard, {
       start: first / fps, duration: total / fps, mode: job.soundMode,
-      isSong: (voice) => job.sounds[voice.target]?.name === job.song.sprite && fileOf(voice)?.name === job.song.sound,
+      kindOf: (voice) => soundKind(job.song, job.sounds[voice.target]?.name, fileOf(voice)?.name),
       load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file)),
       onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
     }));
@@ -209,6 +223,8 @@ async function render(job) {
 window.addEventListener("message", async ({ data, ports: [port], source }) => {
   if (source !== parent || !port) return;
   const job = { ...data, progress: (value) => port.postMessage({ type: "progress", ...value }) };
+  // Loaded ahead while another frame still finds out what to draw.
+  if (job.ahead) job.rest = new Promise((resolve) => { port.onmessage = (e) => resolve(e.data); });
   try {
     const result = await (job.type === "scout" ? scout(job) : render(job));
     port.postMessage({ type: "done", result }, result.buffer ? [result.buffer] : []);
