@@ -5,6 +5,7 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
 import { SKIP_SPRITE_RE } from "@simplerender/core/intro.js";
 import { mixSounds } from "@simplerender/core/sound.js";
+import { createSvgDetail, matrixOf, uploadTexture } from "@simplerender/core/svg-detail.js";
 import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
 import { decode } from "./audio.js";
 import { createPostProcessor } from "./zsmb.js";
@@ -59,6 +60,13 @@ async function openEngine(job, onSound) {
     projectUrl: URL.createObjectURL(new Blob([job.sb3])),
     onSound: (e) => onSound(e, ms),
   };
+  if (job.svgUpscale) {
+    Object.assign(config, { matrixOf, uploadTexture, svgDetail: createSvgDetail({
+      ...config, stamps: !job.readsColors, time: () => ms,
+      // What is drawn long before the video is almost always wiped before it starts.
+      fromMs: job.start * 1000 - 2000,
+    }) });
+  }
   const { fps } = config;
   engineBase = `/engines/${job.engine}`;
   const { load } = job.engine === "turbowarp"

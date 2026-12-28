@@ -54,6 +54,7 @@ export function inspectProjectFeatures(project) {
   return {
     usesDaysSince2000: ops.has("sensing_dayssince2000"),
     usesPen: [...ops].some(op => op.startsWith("pen_")),
+    readsColors: ["sensing_touchingcolor", "sensing_coloristouchingcolor"].some(op => ops.has(op)),
     readsPixels: ["sensing_touchingcolor", "sensing_coloristouchingcolor", "sensing_touchingobject"].some(op => ops.has(op)),
     usesTimer: ops.has("sensing_timer"),
     usesCurrentTime: ops.has("sensing_current"),

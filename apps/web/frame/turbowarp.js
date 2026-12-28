@@ -1,4 +1,5 @@
 /** TurboWarp with the same interface as engines/<name>/adapter.js. Mirrors src/harness.html. */
+import { sharpenTurboWarp } from "@simplerender/core/svg-detail.js";
 import { seedRandom } from "./random.js";
 
 // A stamp is drawn through a viewport as large as its costume. GPUs cap that size, and a capped one shrinks
@@ -106,6 +107,7 @@ export async function load(config, time) {
   };
 
   limitStamps(renderer);
+  const tick = config.svgDetail && sharpenTurboWarp(renderer, config.svgDetail);
   const { gl } = renderer;
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const draw = renderer.draw.bind(renderer);
@@ -118,6 +120,7 @@ export async function load(config, time) {
       error: null,
       greenFlag() { vm.greenFlag(); },
       async step() {
+        tick?.();
         const now = time();
         const due = pending.filter((s) => s.end <= now + 1e-6);
         if (due.length) {

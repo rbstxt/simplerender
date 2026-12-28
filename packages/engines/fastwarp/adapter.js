@@ -55,6 +55,59 @@ class LoggedAudio extends HostAudio {
   stopAll() { this.onSound?.({stop: true}); super.stopAll(); }
 }
 
+// Draws the visible part of an enlarged SVG costume finely, in place of the costume's own texture.
+function sharpen(renderer, svgDetail, uploadTexture) {
+  const {gl} = renderer;
+  const detail = svgDetail(gl, {
+    upload(canvas) {
+      renderer.costumes.onSpare?.();
+      return uploadTexture(gl, canvas);
+    },
+    remove({texture}) {
+      renderer.costumes.onDeleteTexture?.(texture);
+      gl.deleteTexture(texture);
+    },
+  });
+  const {_addInstance, _drawStamps} = renderer;
+  renderer._addInstance = function (state) {
+    const {costume, variant, nearest, affine: a} = state;
+    if (costume.type === "bitmap" || !state.fbScaleX || state.fx[6] < 0.0019 || (state === this._stampState && !detail.stamps)) {
+      return _addInstance.call(this, state);
+    }
+    const entry = detail.find({
+      image: costume.source, width: costume.width, height: costume.height, pixels: state.fbScaleX,
+      matrix: [a.m0, a.m1, a.m4, a.m5, a.m12, a.m13], scale: costume.maxTextureScale, effects: state.mask,
+    });
+    if (!entry) return _addInstance.call(this, state);
+    // As in CostumeStore._store: where the whole costume would lie in the texture, and the part that is there.
+    const {part: [u0, v0, u1, v1], width, height, texture} = entry, across = 1 / (u1 - u0), down = 1 / (v1 - v0);
+    state.variant = {
+      ...variant, texture, width, height, inAtlas: false, partial: true, textureWidth: width, textureHeight: height,
+      u: -u0 * across, v: -v0 * down, uw: across, vh: down,
+      u0: 0.5 / width, v0: 0.5 / height, u1: 1 - 0.5 / width, v1: 1 - 0.5 / height,
+    };
+    state.nearest = false;
+    try {
+      _addInstance.call(this, state);
+    } finally {
+      state.variant = variant;
+      state.nearest = nearest;
+    }
+  };
+  // Stamps are usually prepared in WebAssembly, past the function above. Those that need it take the other way.
+  if (detail.stamps) renderer._drawStamps = function (v, ptr, first, count) {
+    const {rt} = this, {costumes} = this.costumes, {f32} = v;
+    for (let n = 0, i = (ptr >>> 2) + first * 16; n < count; n++, i += 16) {
+      const costume = costumes[Math.round(f32[i])];
+      if (!costume || costume.type === "bitmap" || Math.abs(f32[i + 4]) * this.penQuality / 100 <= costume.maxTextureScale) continue;
+      this.rt = null;
+      break;
+    }
+    try { return _drawStamps.call(this, v, ptr, first, count); } finally { this.rt = rt; }
+  };
+  return () => detail.tick();
+}
+
 export async function load(config, time) {
   const now = () => 946684800000 + config.days2000Offset * 86400000 + time();
   const canvas = document.createElement("canvas");
@@ -96,6 +149,7 @@ export async function load(config, time) {
     }
     return now() + spent();
   };
+  const tick = config.svgDetail && sharpen(renderer, config.svgDetail, config.uploadTexture);
   // Steps only bring the pen up to date; sprites are drawn once, for the frames that are captured.
   runtime.deferDraw = true;
   // Finding the main intro needs no picture, unless scripts look at its pixels.
@@ -107,6 +161,7 @@ export async function load(config, time) {
     greenFlag() { runtime.greenFlag(); },
     step() {
       stepStart = performance.now();
+      tick?.();
       runtime.step();
       if (runtime.errors.length) this.error = new Error(`FastWarp script error: ${runtime.errors[0]}`);
     },

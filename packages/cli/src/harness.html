@@ -587,6 +587,14 @@
 
     window.__init = async function (config) {
       gConfig = config;
+      if (config.svgUpscale) {
+        const { createSvgDetail, matrixOf, uploadTexture, sharpenTurboWarp } = await import("/__scratch/svg-detail.js");
+        Object.assign(config, { matrixOf, uploadTexture, sharpenTurboWarp, svgDetail: createSvgDetail({
+          ...config, stamps: !config.readsColors, time: () => gVirtualMs,
+          // What is drawn long before the video is almost always wiped before it starts.
+          fromMs: config.startMs - 2000,
+        }) });
+      }
       if (config.engine) {
         const {load} = await import("/__engine/adapter.js");
         const {player, webglRenderer} = await load({ ...config, onSound: hear }, () => gVirtualMs);
@@ -725,6 +733,10 @@
         }
         try { return penStamp.call(this, penSkin, id); } finally { this.offscreenTouching = whole; }
       };
+      if (config.svgDetail) {
+        const tick = config.sharpenTurboWarp(renderer, config.svgDetail), step = vm.runtime._step;
+        vm.runtime._step = function () { tick(); return step.call(this); };
+      }
 
       const gl = renderer.gl;
       const dbg = gl.getExtension("WEBGL_debug_renderer_info");

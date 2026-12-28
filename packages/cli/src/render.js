@@ -46,6 +46,7 @@ function parseArgs(argv) {
     bg: "original",
     workers: 0,
     maxTex: 6144,
+    svgUpscale: true,
     crf: 18,
     maxrate: null,
     sequential: true,
@@ -100,6 +101,7 @@ function parseArgs(argv) {
     else if (a === "--bg") opts.bg = next();
     else if (a === "--workers") opts.workers = Number(next());
     else if (a === "--max-tex") opts.maxTex = Number(next());
+    else if (a === "--no-svg-upscale") opts.svgUpscale = false;
     else if (a === "--crf") opts.crf = Number(next());
     else if (a === "--maxrate") opts.maxrate = Number(next());
     else if (a === "--fast-seek") opts.sequential = false;
@@ -220,6 +222,7 @@ async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, 
     ["/scaffolding-min.js", { type: "text/javascript; charset=utf-8", body: readScaffoldingWithVirtualClock({ days2000Offset }) }],
     ["/__scratch/zsmb.js", { type: "text/javascript; charset=utf-8", body: Buffer.from(buildZsmbBrowserBundle(), "utf8") }],
     ["/__scratch/sound.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/sound.js"))) }],
+    ["/__scratch/svg-detail.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/svg-detail.js"))) }],
     ["/__scratch/project.sb3", { type: "application/octet-stream", body: fs.readFileSync(patchedSb3Path) }],
   ]);
 
@@ -429,6 +432,7 @@ export async function renderScratchProject(opts) {
     const startStep = Math.round(startMs * opts.fps / 1000);
     const resumeDrawingStep = clearSteps.findLast(step => step <= startStep) ?? 0;
     const renderInit = { ...baseInit, startMs, resumeDrawingStep, engine: opts.engine,
+      svgUpscale: opts.svgUpscale, readsColors: meta.features.readsColors,
       twconfig: meta.twconfig, days2000Offset: opts.days2000Offset };
     if (opts.engine) console.error(`[simplerender] rendering with ${opts.engine}`);
 

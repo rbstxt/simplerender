@@ -140,5 +140,6 @@ export function prepareProject({ project: original, files: originals }, { backgr
     name: t.name,
     sounds: t.sounds.map((s) => ({ name: s.name, file: assetName(s), duration: s.rate ? s.sampleCount / s.rate : 0 })),
   }));
-  return { sb3: new Blob(zip(files)), readsPixels: inspectProjectFeatures(project).readsPixels, twconfig, stageWidth, stageHeight, sounds };
+  const { readsPixels, readsColors } = inspectProjectFeatures(project);
+  return { sb3: new Blob(zip(files)), readsPixels, readsColors, twconfig, stageWidth, stageHeight, sounds };
 }

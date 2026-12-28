@@ -15,7 +15,7 @@ const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": "このブラウザではWebGPUが使えません。最新のChromeかEdgeで開いてください。",
   "no-encoder": "このPCでは、この解像度とFPSのH.264を書き出せません。どちらかを下げてください。" };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto" };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
 let state = { jobs: [], selected: null, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
@@ -136,7 +136,7 @@ async function runJob(id, signal) {
   }
   signal.throwIfAborted();
   const { settings } = find(id);
-  const { sb3, sounds, readsPixels, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps });
+  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps });
   const { fps } = settings;
   const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop });
   // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
@@ -160,7 +160,7 @@ async function runJob(id, signal) {
     const { plan } = find(id);
     update(id, { status: "rendering", progress: 0, speed: 0, activeEngine: engine });
     const result = await runFrame({
-      ...base, type: "render", blur: settings.blur, start: plan.startSec, duration: plan.durationSec,
+      ...base, type: "render", blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors, start: plan.startSec, duration: plan.durationSec,
       soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound },
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
     }, ({ done, total, fps: speed, software, lostSounds }) => {

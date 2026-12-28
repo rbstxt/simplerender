@@ -62,7 +62,7 @@ const BACKGROUNDS = [["original", "そのまま"], ["#00ff00", "グリーンバ�
 
 function Settings({ value, onChange }) {
   const fixed = BACKGROUNDS.some(([key]) => key === value.background);
-  const changed = ["engine", "sounds", "crop", "zoom", "background"].some((key) => value[key] !== run.DEFAULTS[key]);
+  const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
   return (
     <>
       <Select label="画質" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
@@ -75,6 +75,8 @@ function Settings({ value, onChange }) {
         <Select named label="エンジン" value={value.engine} onChange={(engine) => onChange({ engine })} options={Object.entries(run.ENGINES)} />
         <Select named label="入れる音" value={value.sounds} onChange={(sounds) => onChange({ sounds })} options={Object.entries(run.SOUNDS)} />
         <Select named label="切り抜き" value={value.crop} onChange={(crop) => onChange({ crop })} options={Object.entries(run.CROPS)} />
+        <Select named label="SVGアップスケール" value={value.svgUpscale ? "on" : "off"} onChange={(v) => onChange({ svgUpscale: v === "on" })}
+          options={[["on", "オン"], ["off", "オフ"]]} />
         <Zoom value={value.zoom} onChange={(zoom) => onChange({ zoom })} />
         <Select named label="背景" value={fixed ? value.background : "custom"} options={BACKGROUNDS}
           onChange={(b) => onChange({ background: b === "custom" ? "#ff00ff" : b })} />
