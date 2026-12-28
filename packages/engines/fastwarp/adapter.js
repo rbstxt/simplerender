@@ -77,6 +77,8 @@ export async function load(config, time) {
     throw new Error(`FastWarp does not support: ${JSON.stringify(info.unsupported)}`);
   }
   if (missing.length) throw new Error(`FastWarp could not load assets: ${missing.join(", ")}`);
+  // The renderer multiplies its size by this. A video has the size asked for on every screen.
+  Object.defineProperty(window, "devicePixelRatio", {configurable: true, get: () => 1});
   renderer.resize(config.renderWidth, config.renderHeight);
   await renderer.costumes.openAll();
   runtime.onAsk = q => { if (q != null) queueMicrotask(() => runtime.submitAnswer("")); };
