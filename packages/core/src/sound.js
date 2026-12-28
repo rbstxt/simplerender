@@ -38,7 +38,16 @@ export function positionAt({ states }, time) {
   return { position: position + Math.max(0, time - now.at) * now.rate, state: now };
 }
 
-/** Everything heard from `start` on, as in the project. `load` returns the AudioBuffer of a voice's sound. */
+/**
+ * Whether a sound belongs to a range, or only reaches into it from the part before or after: most of the
+ * sound has to be inside, or it has to fill a good part of the range (a short range cut out of a long song).
+ */
+export function belongsTo(sound, start, end) {
+  const inside = Math.min(sound.end, end) - Math.max(sound.start, start);
+  return inside > 0 && (inside >= (sound.end - sound.start) / 2 || inside >= (end - start) / 4);
+}
+
+/** Everything that belongs to the range, as heard in the project. `load` returns the AudioBuffer of a voice's sound. */
 export async function mixSounds(events, { start, duration, load, onLost }) {
   const context = new OfflineAudioContext(2, Math.max(1, Math.round(duration * RATE)), RATE);
   const buffers = new Map();
@@ -50,6 +59,9 @@ export async function mixSounds(events, { start, duration, load, onLost }) {
     }
     const buffer = buffers.get(key);
     if (!buffer) continue;
+    const last = voice.states.at(-1);
+    const over = last.at + (buffer.duration - positionAt(voice, last.at).position) / last.rate;
+    if (!belongsTo({ start: voice.start, end: Math.min(voice.end, over) }, start, start + duration)) continue;
     const from = Math.max(voice.start, start);
     const { position, state } = positionAt(voice, from);
     if (position >= buffer.duration) continue;

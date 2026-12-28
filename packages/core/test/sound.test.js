@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { positionAt, voicesOf } from "../src/sound.js";
+import { belongsTo, positionAt, voicesOf } from "../src/sound.js";
 
 test("every sound that played is kept, with restarts, stops and changes", () => {
   const a = {}, b = {};
@@ -17,4 +17,13 @@ test("every sound that played is kept, with restarts, stops and changes", () => 
   assert.deepEqual(first.states, [{ at: 2, gain: 0.5, rate: 2, pan: 1 }]);
   assert.equal(positionAt(song, 2).position, 1);
   assert.deepEqual(positionAt(song, 4), { position: 4, state: { at: 3, gain: 0, rate: 2, pan: 0 } }); // twice as fast from 3s
+});
+
+test("a song that only reaches into the range is left out", () => {
+  assert.equal(belongsTo({ start: 0, end: 14.5 }, 13.1, 26.2), false); // the end of the part before
+  assert.equal(belongsTo({ start: 26, end: 40 }, 13.1, 26.2), false); // the start of the part after
+  assert.equal(belongsTo({ start: 13.1, end: 26.2 }, 13.1, 26.2), true);
+  assert.equal(belongsTo({ start: 0, end: 180 }, 60, 70), true); // a short range within a long song
+  assert.equal(belongsTo({ start: 15, end: 15.3 }, 13.1, 26.2), true); // a short effect
+  assert.equal(belongsTo({ start: 0, end: 10 }, 13.1, 26.2), false);
 });

@@ -1,3 +1,4 @@
+import { belongsTo } from "@simplerender/core/sound.js";
 import { useRef } from "react";
 import { changePlan, resetPlan } from "./runner.js";
 
@@ -20,7 +21,7 @@ export function Timeline({ job, disabled }) {
   const sounds = plays(scout);
   const lanes = [...new Set(sounds.map((s) => `${s.sprite}\0${s.sound}`))];
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
-  const inRange = (s) => s.start < to && s.end > from;
+  const inRange = (s) => belongsTo(s, from, to);
   const songs = [...new Set(sounds.filter(inRange).map((s) => s.sound))];
   const length = Math.max(scout.simulatedSec, to, 1);
   const x = (s) => `${(s / length) * 100}%`;
