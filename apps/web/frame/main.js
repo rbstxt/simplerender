@@ -4,8 +4,9 @@
  */
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
 import { SKIP_SPRITE_RE } from "@simplerender/core/intro.js";
+import { mixSounds } from "@simplerender/core/sound.js";
 import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
-import { mixSounds } from "./audio.js";
+import { decode } from "./audio.js";
 import { createPostProcessor } from "./zsmb.js";
 
 const SCOUT_SECONDS = 55;
@@ -184,7 +185,7 @@ async function render(job) {
     let lost = 0;
     await sound.add(await mixSounds(heard, {
       start: first / fps, duration: total / fps,
-      load: (voice) => job.soundFiles.get(fileOf(voice)?.file),
+      load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file)),
       onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
     }));
     sound.close();

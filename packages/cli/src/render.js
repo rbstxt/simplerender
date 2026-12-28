@@ -20,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchRenderBrowser, isSoftwareWebGLRenderer } from "./browser.js";
-import { startFfmpegVideoPipe, concatSegmentsWithAudio, probeDecodedAudioDurationSec } from "./ffmpeg.js";
+import { startFfmpegVideoPipe, concatSegmentsWithAudio, decodeToWav, probeDecodedAudioDurationSec, wavFile } from "./ffmpeg.js";
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { autoPatchEngineClock, inspectProjectFeatures, outputLayout, readTwConfig, resolveBgColor, solidBackdropSvg } from "@simplerender/core/project.js";
 import { readScaffoldingWithVirtualClock, DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/virtual-clock.js";
@@ -200,17 +200,20 @@ function prepareProject({ sb3Path, outSb3Path, extractDir, fps, bg, noEnginePatc
       patchedClockHz,
       bgHex,
       soundAssets,
+      targetNames: project.targets.map((t) => t.name),
+      sounds: project.targets.map((t) => (t.sounds || []).map((s) => ({ name: s.name, file: s.md5ext || `${s.assetId}.${s.dataFormat}` }))),
     };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, onFrame }) {
+async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, onFrame, decodeSound }) {
   const routes = new Map([
     ["/", { type: "text/html; charset=utf-8", body: fs.readFileSync(HARNESS_HTML) }],
     ["/scaffolding-min.js", { type: "text/javascript; charset=utf-8", body: readScaffoldingWithVirtualClock({ days2000Offset }) }],
     ["/__scratch/zsmb.js", { type: "text/javascript; charset=utf-8", body: Buffer.from(buildZsmbBrowserBundle(), "utf8") }],
+    ["/__scratch/sound.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/sound.js"))) }],
     ["/__scratch/project.sb3", { type: "application/octet-stream", body: fs.readFileSync(patchedSb3Path) }],
   ]);
 
@@ -242,6 +245,12 @@ async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, 
       if (route) {
         res.writeHead(200, { "Content-Type": route.type, "Content-Length": String(route.body.length), "Cache-Control": "no-store" });
         res.end(route.body);
+        return;
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/__scratch/sounds/")) {
+        const body = decodeSound(path.basename(decodeURIComponent(url.pathname)));
+        res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": String(body.length) });
+        res.end(body);
         return;
       }
       res.writeHead(404);
@@ -326,6 +335,8 @@ export async function renderScratchProject(opts) {
   const server = await startServer({
     patchedSb3Path,
     engine: opts.engine, engineDir: opts.engineDir, days2000Offset: opts.days2000Offset,
+    // FFmpeg reads every format Scratch uses, including ADPCM, which browsers do not.
+    decodeSound: (name) => decodeToWav(path.join(tmpWork, name), opts.ffmpegBin),
     async onFrame({ stream, workerId, index, payload }) {
       const targets = stream === "both" ? ["raw", "zsmb"] : [stream];
       if (payload.length !== expectedFrameBytes) {
@@ -352,6 +363,7 @@ export async function renderScratchProject(opts) {
       fit: fitMode,
       maxTextureDimension: opts.maxTex,
       runtimeOptions: meta.runtimeOptions,
+      targetNames: meta.targetNames,
       sequential: opts.sequential,
       randomSeed: opts.randomSeed,
       startMs: 0,
@@ -520,6 +532,20 @@ export async function renderScratchProject(opts) {
       }
     };
 
+    const mixSound = async (page, heard) => {
+      const files = meta.sounds.map((list) => list.map(({ name, file }) => ({ name, url: `/__scratch/sounds/${encodeURIComponent(file)}` })));
+      const { rate, samples, lost } = await page.evaluate((p) => window.__mixSound(p),
+        { heard, start: startStep / opts.fps, duration: totalFrames / opts.fps, files });
+      if (lost.length) console.error(`[simplerender] WARNING: these sounds could not be read and are missing: ${lost.join(", ")}`);
+      if (!samples) return null;
+      const parts = [];
+      for (let at = 0, step = rate * 20; at < samples; at += step) {
+        parts.push(Buffer.from(await page.evaluate(([from, count]) => window.__readMix(from, count), [at, step]), "base64"));
+      }
+      const file = path.join(tmpWork, "sound.wav");
+      fs.writeFileSync(file, wavFile(Buffer.concat(parts), rate));
+      return file;
+    };
     const workerResults = await Promise.all(
       shards.map(async (shard) => {
         const { context, page, env } = await openWorkerPage(browsers[shard.workerId], server.origin, renderInit, {
@@ -541,22 +567,21 @@ export async function renderScratchProject(opts) {
           zsmb: { quality: opts.zsmbQuality, amount: opts.zsmbAmount, sensitivity: opts.zsmbSensitivity },
           hasProgress: true,
         });
+        // Every worker runs the project from its start, so the last one has heard all of it.
+        const sound = shard === shards.at(-1) ? await mixSound(page, res.heard) : null;
         await context.close();
-        return { env, res };
+        return { env, res, sound };
       }),
     );
 
     await Promise.all([...pipes.values()].map((slot) => slot.pipe.finish()));
 
     const tMuxStart = performance.now();
-    // Trim audio only if render duration is shorter than the full sound track
-    const shouldTrimAudio = plan.audioPath && plan.soundDurationSec && plan.durationSec < plan.soundDurationSec - 0.15;
+    const audioPath = workerResults.at(-1).sound;
     const mux = (segments, outPath) =>
       concatSegmentsWithAudio({
         segments,
-        audioPath: plan.audioPath,
-        audioOffsetSec: plan.audioOffsetSec,
-        durationSec: shouldTrimAudio ? plan.durationSec : null,
+        audioPath,
         outPath,
         ffmpegBin: opts.ffmpegBin,
         audioBitrateKbps: 320,

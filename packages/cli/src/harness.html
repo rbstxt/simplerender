@@ -51,6 +51,7 @@
     let gVirtualMs = 0;
     let gPendingSounds = [];
     let gSoundLog = null;
+    let gHeard = []; // everything played since the flag, for the sound of the video
 
     // Deterministic Mulberry32 PRNG so operator_random is reproducible across scout & workers.
     let gRngState = 12345;
@@ -550,11 +551,44 @@
       }
     }
 
+    const gVoices = new Map(); // sprites and clones cannot leave the page, so they get numbers
+    function hear({ voice, ...event }) {
+      if (voice !== undefined && !gVoices.has(voice)) gVoices.set(voice, gVoices.size);
+      gHeard.push({ ...event, voice: gVoices.get(voice), at: gVirtualMs / 1000 });
+    }
+
+    /** Mixes what was heard and keeps it as 16-bit stereo. `files`: URL of each sound by sprite and number. */
+    window.__mixSound = async function ({ heard, start, duration, files }) {
+      const { RATE, mixSounds, voicesOf } = await import("/__scratch/sound.js");
+      const inRange = voicesOf(heard).filter((v) => v.end > start && v.start < start + duration);
+      const lost = new Set();
+      if (!inRange.length) return { samples: 0, lost: [] };
+      const mix = await mixSounds(heard, {
+        start, duration, onLost: (v) => lost.add(files[v.target]?.[v.sound]?.name ?? "?"),
+        load: async (v) => {
+          const response = await fetch(files[v.target][v.sound].url);
+          if (!response.ok) throw new Error(await response.text());
+          return new OfflineAudioContext(2, 1, RATE).decodeAudioData(await response.arrayBuffer());
+        },
+      });
+      const channels = [mix.getChannelData(0), mix.getChannelData(1)];
+      gMix = new Int16Array(mix.length * 2);
+      for (let i = 0; i < gMix.length; i++) gMix[i] = Math.round(Math.max(-1, Math.min(1, channels[i & 1][i >> 1])) * 32767);
+      return { rate: RATE, samples: gMix.length, lost: [...lost] };
+    };
+    let gMix = null;
+    window.__readMix = (from, count) => {
+      const bytes = new Uint8Array(gMix.buffer, from * 2, Math.min(count, gMix.length - from) * 2);
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return btoa(text);
+    };
+
     window.__init = async function (config) {
       gConfig = config;
       if (config.engine) {
         const {load} = await import("/__engine/adapter.js");
-        const {player, webglRenderer} = await load(config, () => gVirtualMs);
+        const {player, webglRenderer} = await load({ ...config, onSound: hear }, () => gVirtualMs);
         // Keep the player's cached GL bindings separate from post-processing.
         const gl = document.createElement("canvas").getContext("webgl2");
         if (!gl) throw new Error("WASM engine post-processing requires WebGL2");
@@ -645,7 +679,13 @@
         const bank = target?.sprite?.soundBank;
         if (!bank || bank.__simplerenderHooked) continue;
         bank.__simplerenderHooked = true;
+        const targetIndex = config.targetNames.indexOf(target.sprite.name);
+        const indexOf = (soundId) => target.sprite.sounds.findIndex((x) => x.soundId === soundId);
+        const state = (voice) => ({ voice, volume: voice.volume, pitch: voice.soundEffects?.pitch || 0, pan: voice.soundEffects?.pan || 0 });
+        bank.setEffects = (voice) => hear(state(voice));
+        bank.stop = (_voice, soundId) => hear({ stop: true, target: targetIndex, sound: indexOf(soundId) });
         bank.playSound = (playingTarget, soundId) => {
+          hear({ target: targetIndex, sound: indexOf(soundId), ...state(playingTarget) });
           const snd = (playingTarget?.sprite?.sounds || []).find((x) => x.soundId === soundId);
           const durSec = snd && snd.rate ? snd.sampleCount / snd.rate : 0;
           if (gSoundLog) {
@@ -659,10 +699,11 @@
             });
           }
           return new Promise((resolve) => {
-            gPendingSounds.push({ endMs: gVirtualMs + durSec * 1000, resolve });
+            gPendingSounds.push({ endMs: gVirtualMs + durSec * 1000 / 2 ** (state(playingTarget).pitch / 120), resolve });
           });
         };
         bank.stopAllSounds = () => {
+          hear({ stop: true });
           if (gSoundLog) {
             gSoundLog.push({ tMs: Number(gVirtualMs.toFixed(3)), stop: true });
           }
@@ -994,6 +1035,7 @@
         ws.close();
         const n = Math.max(1, frameCount);
         return {
+          heard: gHeard,
           workerId,
           frames: frameCount,
           totalMs: performance.now() - tStart,

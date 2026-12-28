@@ -82,7 +82,7 @@ export async function load(config, time) {
       const sound = find(soundId);
       const { sampleCount = 0, rate = 0 } = target.sprite.sounds[sound] || {};
       config.onSound?.({ target: sprite, sound, ...state(voice) });
-      return new Promise((resolve) => pending.push({ end: time() + (rate ? sampleCount / rate * 1000 : 0), resolve }));
+      return new Promise((resolve) => pending.push({ end: time() + (rate ? sampleCount / rate * 1000 / 2 ** (state(voice).pitch / 120) : 0), resolve }));
     };
     bank.setEffects = (voice) => config.onSound?.(state(voice));
     bank.stop = (_voice, soundId) => config.onSound?.({ stop: true, target: sprite, sound: find(soundId) });

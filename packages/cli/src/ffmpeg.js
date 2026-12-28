@@ -220,58 +220,33 @@ export function startFfmpegVideoPipe({
   };
 }
 
-/**
- * Concatenate rendered MP4 segments and mux optional audio track with exact offset.
- * - audioOffsetSec > 0: audio starts AFTER video t=0 (insert silence via adelay)
- * - audioOffsetSec < 0: audio started BEFORE video t=0 (trim via -ss)
- */
-export function concatSegmentsWithAudio({
-  segments,
-  audioPath = null,
-  audioOffsetSec = 0,
-  durationSec = null,
-  outPath,
-  ffmpegBin = "ffmpeg",
-  audioBitrateKbps = 320,
-}) {
+/** Any sound file as a WAV that browsers can read. */
+export function decodeToWav(file, ffmpegBin = "ffmpeg") {
+  const out = `${file}.decoded.wav`; // a file, not a pipe: the header needs the length
+  execFileSync(ffmpegBin, ["-y", "-v", "error", "-i", file, "-vn", "-c:a", "pcm_s16le", out], { stdio: ["ignore", "pipe", "pipe"] });
+  return fs.readFileSync(out);
+}
+
+/** 16-bit stereo samples with a WAV header. */
+export function wavFile(samples, rate) {
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + samples.length, 4); head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34);
+  head.write("data", 36); head.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([head, samples]);
+}
+
+/** Joins the rendered segments. The sound, if any, is as long as the video. */
+export function concatSegmentsWithAudio({ segments, audioPath = null, outPath, ffmpegBin = "ffmpeg", audioBitrateKbps = 320 }) {
   fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
   const listFile = path.join(path.dirname(segments[0]), `concat_${Date.now()}_${Math.random().toString(16).slice(2)}.txt`);
   const content = segments.map((s) => `file '${path.resolve(s).replace(/'/g, "'\\''")}'`).join("\n") + "\n";
   fs.writeFileSync(listFile, content, "utf8");
   try {
     const args = ["-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listFile];
-
-    if (audioPath && fs.existsSync(audioPath)) {
-      const aligned = Math.abs(audioOffsetSec) < 0.002;
-      const canCopy = aligned && /\.(mp3|m4a|aac)$/i.test(audioPath) && durationSec == null;
-
-      if (audioOffsetSec < -0.002) {
-        args.push("-ss", (-audioOffsetSec).toFixed(4));
-      }
-      args.push("-i", audioPath);
-
-      args.push("-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy");
-
-      if (canCopy) {
-        args.push("-c:a", "copy");
-      } else {
-        const filters = [];
-        if (audioOffsetSec > 0.002) {
-          const delayMs = Math.round(audioOffsetSec * 1000);
-          filters.push(`adelay=${delayMs}:all=1`);
-        }
-        if (durationSec != null && durationSec > 0) {
-          filters.push(`atrim=0:${durationSec.toFixed(4)}`, "asetpts=PTS-STARTPTS");
-        }
-        if (filters.length) {
-          args.push("-af", filters.join(","));
-        }
-        args.push("-c:a", "aac", "-b:a", `${audioBitrateKbps}k`);
-      }
-    } else {
-      args.push("-c:v", "copy", "-an");
-    }
-
+    if (audioPath) args.push("-i", audioPath, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", `${audioBitrateKbps}k`);
+    else args.push("-c:v", "copy", "-an");
     args.push("-movflags", "+faststart", outPath);
     execFileSync(ffmpegBin, args, { stdio: ["ignore", "pipe", "pipe"] });
   } finally {
