@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { LANGUAGES, matchLanguage, say, setWords, t } from "../src/i18n.js";
 import { findIn, searchEntries } from "../src/search.js";
-import { APP_KEYS, PLAYER_KEYS } from "../src/shortcuts.js";
+import { APP_KEYS, LIST_KEYS, PLAYER_KEYS } from "../src/shortcuts.js";
 
 const src = new URL("../src/", import.meta.url);
 const read = (code) => JSON.parse(readFileSync(new URL(`locales/${code}.json`, src)));
@@ -29,9 +29,9 @@ test("every language says everything, with the same values and its own plural fo
 test("the interface only asks for words that exist", () => {
   for (const file of readdirSync(src).filter((f) => /\.jsx?$/.test(f))) {
     const code = readFileSync(new URL(file, src), "utf8");
-    for (const [, key] of code.matchAll(/"((?:status|summary|home|projects|job|list|option|timeline|picker|player|keys|settings|notice|error)\.[a-zA-Z0-9]+)"/g)) assert.ok(key in ja, `${file}: ${key}`);
+    for (const [, key] of code.matchAll(/"((?:status|summary|home|projects|job|list|option|timeline|picker|player|keys|settings|notice|error|detail|save)\.[a-zA-Z0-9]+)"/g)) assert.ok(key in ja, `${file}: ${key}`);
   }
-  for (const [, key] of [...APP_KEYS, ...PLAYER_KEYS]) assert.ok(key in ja, key);
+  for (const [, key] of [...APP_KEYS, ...LIST_KEYS, ...PLAYER_KEYS]) assert.ok(key in ja, key);
 });
 
 test("languages are matched, and messages follow them", () => {

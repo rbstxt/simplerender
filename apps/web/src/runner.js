@@ -17,10 +17,10 @@ const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "error.encoder" } };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoSave: true };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoDownload: false };
 const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
-/** `page`: the settings page shown instead of a project, if any. */
-let state = { jobs: [], selected: null, page: null, settings: { ...DEFAULTS, ...saved() } };
+/** `page`: the settings page shown instead of a project, if any. `offer`: whether to ask about saving automatically. */
+let state = { jobs: [], selected: null, page: null, offer: false, settings: { ...DEFAULTS, ...saved() } };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getState = () => state;
@@ -240,7 +240,7 @@ async function runJob(id, signal) {
       ...stats, engine, settings, plan, size: buffer.byteLength, width: layout.outWidth, height: layout.outHeight,
       url: URL.createObjectURL(new Blob([buffer], { type: "video/mp4" })),
     } });
-    if (state.settings.autoSave) save(id);
+    if (state.settings.autoDownload) save(id);
   };
 
   const missing = source.missing.length ? [{ key: "notice.missing", values: { n: source.missing.length } }] : [];
@@ -306,4 +306,18 @@ function save(id) {
   Object.assign(document.createElement("a"), { href: job.result.url, download: `${fileName(job)}.mp4` }).click();
   markSaved(id);
 }
-export const markSaved = (id) => update(id, { saved: true });
+const markSaved = (id) => update(id, { saved: true });
+
+/** Who saves one video after another by hand is asked once whether that should happen by itself. */
+const OFFER_AT = 3;
+const byHand = new Set();
+export function saveByHand(id) {
+  markSaved(id);
+  byHand.add(id);
+  if (byHand.size >= OFFER_AT && !state.settings.autoDownload && !localStorage.getItem("autoDownloadAsked")) set({ offer: true });
+}
+export function answerOffer(yes) {
+  localStorage.setItem("autoDownloadAsked", "yes");
+  set({ offer: false });
+  if (yes) saveSettings({ autoDownload: true });
+}

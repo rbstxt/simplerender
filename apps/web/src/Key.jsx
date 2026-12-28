@@ -19,14 +19,12 @@ export function watchFocus() {
 export function pressKey(e) {
   if (e.defaultPrevented || e.altKey || e.repeat || e.isComposing || document.fullscreenElement) return;
   const command = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  if (!command && (e.metaKey || e.ctrlKey || e.target.closest?.("select, textarea, input:not([type=range])"))) return;
+  if (!command && (e.metaKey || e.ctrlKey || e.target.closest?.("textarea, input:not([type=range])"))) return;
   if (e.shiftKey) return;
   const key = (command ? "⌘" : "") + e.key.toUpperCase();
   const target = [...document.querySelectorAll("[data-key]")].find((el) => el.dataset.key === key && !el.matches(":disabled") && el.getClientRects().length);
   if (!target) return;
   e.preventDefault();
   if (target.tagName === "INPUT") return target.select();
-  if (target.tagName !== "SELECT") return target.click();
-  target.focus();
-  try { target.showPicker(); } catch {} // where it is missing, the arrow keys change the focused menu
+  target.click();
 }

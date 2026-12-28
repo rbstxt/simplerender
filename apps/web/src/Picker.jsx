@@ -1,10 +1,15 @@
 /** Chooses projects from what users share or studios hold. */
 import { useEffect, useRef, useState } from "react";
+import { Details, picture } from "./Details.jsx";
 import { Icon } from "./Icon.jsx";
+import { Key, keyText, keyed } from "./Key.jsx";
 import { Settings } from "./Settings.jsx";
 import { language, list, say, t, withKey } from "./i18n.js";
 import { LIST_URL, ORDERS, arrange, readList } from "./lists.js";
+import { usePrefs } from "./prefs.js";
 import { saveSettings } from "./runner.js";
+import { Select } from "./Select.jsx";
+import { LIST_KEYS } from "./shortcuts.js";
 
 const AT_ONCE = 200; // projects read before the visitor asks for more
 
@@ -38,34 +43,101 @@ function useLists(lists) {
   return { ...state, more: state.place[0] < lists.length, read: () => setRound((n) => n + 1) };
 }
 
+const VIEWS = ["list", "gallery"];
+
+function Project({ project: p, chosen, current, added, onPress }) {
+  return (
+    <li id={`project-${p.id}`} className="choice" role="option" aria-selected={chosen} data-current={current || undefined} onClick={onPress} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}>
+      <input type="checkbox" tabIndex={-1} aria-hidden="true" checked={chosen} readOnly />
+      <img src={picture(p.id, "240x180")} alt="" loading="lazy" />
+      <span className="title">{p.title || t("picker.untitled")}{added ? <small>{t("picker.added")}</small> : p.author && <small>{p.author}</small>}</span>
+      {p.views !== undefined && <small>{t("picker.views", { n: p.views })}</small>}
+      {p.shared && <small>{new Date(p.shared).toLocaleDateString(language())}</small>}
+    </li>
+  );
+}
+
 export function Picker({ lists, settings, added, onAdd, onClose }) {
   const { projects, titles, loading, error, more, read } = useLists(lists);
   const [chosen, setChosen] = useState(new Set());
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState("listed");
-  const last = useRef(null); // Shift extends the choice from here
+  const [view, setView] = useState(usePrefs().view);
+  const [detailed, setDetailed] = useState(() => localStorage.getItem("details") !== "closed");
+  const [cursor, setCursor] = useState(null);
+  const range = useRef(null); // Shift chooses everything from `from`, besides `base`
+  const search = useRef(), grid = useRef(), help = useRef();
   const shown = arrange(projects, query, order);
+  const current = shown.find((p) => p.id === cursor) ?? shown[0];
   const all = shown.length > 0 && shown.every((p) => chosen.has(p.id));
   const some = shown.some((p) => chosen.has(p.id));
   const orders = Object.keys(ORDERS).filter((key) => key !== "views" || projects.some((p) => p.views !== undefined));
+  const byId = new Map(projects.map((p) => [p.id, p]));
 
-  const choose = (ids, on) => setChosen((old) => {
-    const next = new Set(old);
+  const choose = (ids, on) => {
+    const next = new Set(chosen);
     for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setChosen(next);
     return next;
-  });
-  const toggle = (id, on, extend) => {
-    const [a, b] = [shown.findIndex((p) => p.id === last.current), shown.findIndex((p) => p.id === id)].sort((x, y) => x - y);
-    choose(extend && a >= 0 ? shown.slice(a, b + 1).map((p) => p.id) : [id], on);
-    last.current = id;
   };
+  const toggle = (id) => {
+    const next = choose([id], !chosen.has(id));
+    setCursor(id);
+    range.current = { from: id, base: next };
+  };
+  const extend = (id) => {
+    range.current ??= { from: current.id, base: chosen };
+    const { from, base } = range.current;
+    const [a, b] = [shown.findIndex((p) => p.id === from), shown.findIndex((p) => p.id === id)].sort((x, y) => x - y);
+    setChosen(new Set([...base, ...shown.slice(Math.max(0, a), b + 1).map((p) => p.id)]));
+    setCursor(id);
+  };
+  const clear = () => { setChosen(new Set()); range.current = null; };
+  const chooseAll = (on) => { choose(shown.map((p) => p.id), on); range.current = null; };
+  const go = (index, extending) => {
+    const next = shown[Math.max(0, Math.min(shown.length - 1, index))];
+    if (!next) return;
+    if (extending) extend(next.id);
+    else { setCursor(next.id); range.current = null; }
+    document.getElementById(`project-${next.id}`)?.scrollIntoView({ block: "nearest" });
+  };
+  const showDetails = (on) => { setDetailed(on); localStorage.setItem("details", on ? "open" : "closed"); };
   const submit = () => onAdd(arrange(projects, "", order).filter((p) => chosen.has(p.id))
     .map(({ id, title, author }) => ({ pid: id, address: `/${id}`, options: {}, title, author: author ?? (lists.length === 1 ? titles[0] : undefined) })));
 
+  const press = useRef();
+  press.current = (e) => {
+    if (e.defaultPrevented || e.isComposing || e.altKey || e.target.closest?.("input[type=number], input[type=color]")) return;
+    const typing = e.target === search.current;
+    if (e.key === "?" && !typing) { e.preventDefault(); return help.current.togglePopover(); }
+    if (document.querySelector(":popover-open")) return;
+    const button = e.target.closest?.("button, a");
+    if (button && (e.key === " " || e.key === "Enter")) {
+      if (document.documentElement.hasAttribute("data-tabbing")) return; // reached with Tab: press it
+      button.blur();
+    }
+    if (e.metaKey || e.ctrlKey) {
+      if (e.key.toLowerCase() === "a" && !typing) { e.preventDefault(); chooseAll(true); }
+      return;
+    }
+    const at = shown.indexOf(current);
+    const columns = view === "gallery" && grid.current ? getComputedStyle(grid.current).gridTemplateColumns.split(" ").length : 1;
+    const step = (n) => () => { search.current.blur(); go(cursor === null && !e.shiftKey ? 0 : at + n, e.shiftKey); };
+    const act = {
+      ArrowUp: step(-columns), ArrowDown: step(columns),
+      Enter: typing ? () => { search.current.blur(); go(0); } : chosen.size ? submit : null,
+      Escape: typing ? () => (query ? setQuery("") : search.current.blur()) : chosen.size ? clear : onClose,
+      ...(!typing && {
+        " ": current && (() => { if (!e.repeat) toggle(current.id); }), Home: () => go(0, e.shiftKey), End: () => go(shown.length - 1, e.shiftKey),
+        ...(view === "gallery" && { ArrowLeft: step(-1), ArrowRight: step(1) }),
+      }),
+    }[e.key];
+    if (act) { e.preventDefault(); act(); }
+  };
   useEffect(() => {
-    const close = (e) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(":popover-open")) onClose(); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    const down = (e) => press.current(e);
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
   }, []);
 
   return (
@@ -77,38 +149,39 @@ export function Picker({ lists, settings, added, onAdd, onClose }) {
         <button type="button" className="quiet square" title={withKey("picker.close", "Esc")} aria-label={t("picker.close")} onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="tools">
-        <input type="checkbox" aria-label={t("picker.all")} title={t("picker.all")} checked={all} disabled={!shown.length}
-          ref={(el) => { if (el) el.indeterminate = some && !all; }} onChange={() => choose(shown.map((p) => p.id), !all)} />
-        <label className="search"><Icon name="search" /><input type="search" autoFocus value={query} placeholder={t("picker.search")} aria-label={t("picker.filter")}
-          onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); } }} /></label>
+        <input type="checkbox" aria-label={t("picker.all")} title={withKey("picker.all", keyText("⌘A"))} checked={all} disabled={!shown.length}
+          ref={(el) => { if (el) el.indeterminate = some && !all; }} onChange={() => chooseAll(!all)} />
+        <label className="search"><Icon name="search" /><input ref={search} type="search" {...keyed("⌘F")} value={query} placeholder={t("picker.search")} aria-label={t("picker.filter")}
+          onChange={(e) => setQuery(e.target.value)} /><Key>⌘F</Key></label>
         <span className="space" />
-        <label className="select"><span className="sr-only">{t("picker.order")}</span>
-          <select value={order} title={t("picker.order")} onChange={(e) => setOrder(e.target.value)}>{orders.map((key) => <option key={key} value={key}>{t(`order.${key}`)}</option>)}</select></label>
+        <Select label={t("picker.order")} value={order} onChange={setOrder} options={orders.map((key) => [key, t(`order.${key}`)])} />
+        <span className="views" role="group">
+          {VIEWS.map((key) => <button key={key} type="button" className={`quiet square ${view === key ? "active" : ""}`} aria-pressed={view === key} title={withKey(`picker.${key}`, "V")} aria-label={t(`picker.${key}`)}
+            {...(view !== key && keyed("V"))} onClick={() => setView(key)}><Icon name={key} /></button>)}
+        </span>
+        <button type="button" className={`quiet square info ${detailed ? "active" : ""}`} aria-pressed={detailed} {...keyed("I")} title={withKey("picker.details", "I")} aria-label={t("picker.details")} onClick={() => showDetails(!detailed)}><Icon name="info" /></button>
       </div>
-      <div className="choices">
-        <ul>
-          {shown.map((p) => (
-            <li key={p.id}>
-              <label className="choice" onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}>
-                <input type="checkbox" checked={chosen.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked, e.nativeEvent.shiftKey)} />
-                <img src={`https://uploads.scratch.mit.edu/get_image/project/${p.id}_144x108.png`} alt="" loading="lazy" />
-                <span className="title">{p.title || t("picker.untitled")}{added.has(p.id) ? <small>{t("picker.added")}</small> : p.author && <small>{p.author}</small>}</span>
-                {p.views !== undefined && <small>{t("picker.views", { n: p.views })}</small>}
-                {p.shared && <small>{new Date(p.shared).toLocaleDateString(language())}</small>}
-              </label>
-            </li>
-          ))}
-        </ul>
-        {error ? <p role="alert"><span className="bad">{say(error)}</span> <button type="button" className="quiet" onClick={read}>{t("job.retry")}</button></p>
-          : loading ? !projects.length && <p>{t("picker.loading")}</p>
-          : more ? <p><button type="button" className="quiet" onClick={read}>{t("picker.next")}</button></p>
-          : !shown.length && <p>{t(projects.length ? "picker.noMatch" : "picker.none")}</p>}
+      <div className="columns">
+        <div className="choices" data-view={view}>
+          <ul ref={grid} role="listbox" aria-multiselectable="true" aria-label={t("list.name")} tabIndex={shown.length ? 0 : -1} aria-activedescendant={current && `project-${current.id}`}>
+            {shown.map((p) => <Project key={p.id} project={p} chosen={chosen.has(p.id)} current={p.id === cursor} added={added.has(p.id)} onPress={(e) => (e.shiftKey ? extend(p.id) : toggle(p.id))} />)}
+          </ul>
+          {error ? <p role="alert"><span className="bad">{say(error)}</span> <button type="button" className="quiet" onClick={read}>{t("job.retry")}</button></p>
+            : loading ? !projects.length && <p>{t("picker.loading")}</p>
+            : more ? <p><button type="button" className="quiet" onClick={read}>{t("picker.next")}</button></p>
+            : !shown.length && <p>{t(projects.length ? "picker.noMatch" : "picker.none")}</p>}
+        </div>
+        {detailed && current && <Details chosen={[...chosen].map((id) => byId.get(id))} current={current} author={lists.length === 1 && lists[0].kind === "users" ? titles[0] : undefined} onClear={clear} onClose={() => showDetails(false)} />}
       </div>
       <div className="bar">
         <Settings value={settings} onChange={saveSettings} />
         <span className="space" />
-        <button className="primary" disabled={!chosen.size}>{chosen.size ? t("picker.render", { n: chosen.size }) : t("picker.choose")}</button>
+        <button type="button" className="quiet square keys" popoverTarget="list-keys" title={withKey("player.keys", "?")} aria-label={t("player.keys")}><Icon name="keys" /></button>
+        <button className="primary" disabled={!chosen.size}>{chosen.size ? t("picker.render", { n: chosen.size }) : t("picker.choose")}{chosen.size > 0 && <Key>↵</Key>}</button>
       </div>
+      <dl id="list-keys" className="keys-list" ref={help} popover="auto" aria-label={t("player.keys")}>
+        {LIST_KEYS.map(([key, name]) => <div key={key}><dt>{t(name)}</dt><dd>{keyText(key)}</dd></div>)}
+      </dl>
     </form>
   );
 }

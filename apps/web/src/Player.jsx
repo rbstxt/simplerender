@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
+import { Select } from "./Select.jsx";
 import { keyText } from "./Key.jsx";
 import { t, withKey } from "./i18n.js";
 import { APP_KEYS, PLAYER_KEYS } from "./shortcuts.js";
@@ -83,7 +84,7 @@ export function Player({ src, fps, frames, name }) {
   press.current = (e, tabbed) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target;
-    if (el.closest?.("select, textarea, input:not([type=range])")) return;
+    if (el.closest?.("textarea, input:not([type=range])")) return;
     const key = e.key.toLowerCase();
     const button = el.closest?.("button, a");
     if (button && key === " " && tabbed && !button.matches("[role=slider]")) return; // reached with Tab: press it
@@ -156,12 +157,7 @@ export function Player({ src, fps, frames, name }) {
         {button(silent ? "muted" : "volume", withKey(silent ? "player.unmute" : "player.mute", "M"), mute)}
         <input className="wide volume" type="range" min="0" max="1" step="0.01" value={sound.muted ? 0 : sound.volume} aria-label={t("player.volume")}
           style={{ "--at": sound.muted ? 0 : sound.volume }} onChange={(e) => changeVolume(Number(e.target.value))} />
-        <label className="select">
-          <span className="sr-only">{t("player.speed")}</span>
-          <select value={speed} title={withKey("player.speed", "<　>")} onChange={(e) => setSpeed(Number(e.target.value))}>
-            {SPEEDS.map((s) => <option key={s} value={s}>{t("player.times", { speed: s })}</option>)}
-          </select>
-        </label>
+        <Select label={t("player.speed")} title={withKey("player.speed", "<　>")} value={speed} onChange={setSpeed} options={SPEEDS.map((s) => [s, t("player.times", { speed: s })])} />
         {button("camera", withKey("player.capture", "C"), capture)}
         {button("keys", withKey("player.keys", "?"), undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
         {button(full ? "shrink" : "expand", withKey(full ? "player.exitFullscreen" : "player.fullscreen", "F"), fullscreen)}

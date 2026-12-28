@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { LANGUAGES, matchLanguage, setWords } from "./i18n.js";
 
-const DEFAULTS = { layout: "sidebar", language: "system", colors: "system", font: "", scale: 100, motion: "system" };
+const DEFAULTS = { layout: "sidebar", view: "list", language: "system", colors: "system", font: "", scale: 100, motion: "system" };
 export const SCALES = [80, 90, 100, 110, 125, 150];
 const saved = () => { try { return JSON.parse(localStorage.getItem("prefs")); } catch { return null; } };
 let prefs = { ...DEFAULTS, ...saved() };

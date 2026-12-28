@@ -5,29 +5,23 @@ import { keyText, keyed } from "./Key.jsx";
 import { LANGUAGES, t } from "./i18n.js";
 import { SCALES, setPrefs, usePrefs } from "./prefs.js";
 import { closeSettings, getState, openSettings, saveSettings } from "./runner.js";
+import { Select } from "./Select.jsx";
 import { findIn, searchEntries } from "./search.js";
-import { APP_KEYS, PLAYER_KEYS } from "./shortcuts.js";
+import { APP_KEYS, LIST_KEYS, PLAYER_KEYS } from "./shortcuts.js";
 
-function Choice({ label, value, options, onChange }) {
-  return (
-    <span className="select">
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
-    </span>
-  );
-}
 const Switch = ({ label, on, onChange }) =>
   <button type="button" className="switch" role="switch" aria-label={label} aria-checked={on} onClick={() => onChange(!on)} />;
 
-/** Pictures of the two layouts to choose from. */
-function LayoutCards({ label, value, onChange }) {
+/** Pictures to choose from. `options`: [value, name, how many marks its picture has]. */
+function Cards({ label, value, options, onChange }) {
   const name = useId();
   return (
     <div className="cards" role="radiogroup" aria-label={label}>
-      {[["tabs", 3], ["sidebar", 4]].map(([key, bars]) => (
+      {options.map(([key, title, marks]) => (
         <label key={key} className="card">
           <input type="radio" name={name} className="sr-only" checked={value === key} onChange={() => onChange(key)} />
-          <span className={`sketch ${key}`} aria-hidden="true"><span>{Array.from({ length: bars }, (_, i) => <i key={i} />)}</span></span>
-          {t(`settings.${key}`)}
+          <span className={`sketch ${key}`} aria-hidden="true"><span>{Array.from({ length: marks }, (_, i) => <i key={i} />)}</span></span>
+          {t(title)}
           {value === key && <span className="check"><Icon name="check" /></span>}
         </label>
       ))}
@@ -35,30 +29,32 @@ function LayoutCards({ label, value, onChange }) {
   );
 }
 
-const keyRow = ([key, title]) => ({ id: `key.${title}`, title, control: () => <kbd>{keyText(key)}</kbd> });
+const keyRow = (group) => ([key, title]) => ({ id: `${group}.${title}`, title, control: () => <kbd>{keyText(key)}</kbd> });
 const link = (title, url, extra) => ({ id: url, title, ...extra, control: () => <a className="out" href={url} target="_blank" rel="noreferrer">{url.replace("https://github.com/", "")}<Icon name="out" /></a> });
 
 /** `words` are found by the search too. A row's `title` is a key in locales/*.json, its `name` a name that is the same everywhere. */
 const PAGES = [
   { id: "general", icon: "settings", sections: [{ rows: [
     { id: "layout", title: "settings.layout", words: "layout tabs sidebar navigation", options: ["settings.tabs", "settings.sidebar"],
-      control: (p, label) => <LayoutCards label={label} value={p.layout} onChange={(layout) => setPrefs({ layout })} /> },
+      control: (p, label) => <Cards label={label} value={p.layout} options={[["tabs", "settings.tabs", 3], ["sidebar", "settings.sidebar", 4]]} onChange={(layout) => setPrefs({ layout })} /> },
+    { id: "view", title: "settings.view", words: "project list gallery grid view", options: ["picker.list", "picker.gallery"],
+      control: (p, label) => <Cards label={label} value={p.view} options={[["list", "picker.list", 4], ["gallery", "picker.gallery", 8]]} onChange={(view) => setPrefs({ view })} /> },
     { id: "language", title: "settings.language", words: `language translation ${Object.values(LANGUAGES).join(" ")}`,
-      control: (p, label) => <Choice label={label} value={p.language} onChange={(language) => setPrefs({ language })} options={[["system", t("settings.system")], ...Object.entries(LANGUAGES)]} /> },
+      control: (p, label) => <Select label={label} value={p.language} onChange={(language) => setPrefs({ language })} options={[["system", t("settings.system")], ...Object.entries(LANGUAGES)]} /> },
     { id: "autoSave", title: "settings.autoSave", words: "auto download save",
-      control: (p, label) => <Switch label={label} on={getState().settings.autoSave} onChange={(autoSave) => saveSettings({ autoSave })} /> },
+      control: (p, label) => <Switch label={label} on={getState().settings.autoDownload} onChange={(autoDownload) => saveSettings({ autoDownload })} /> },
   ] }] },
   { id: "appearance", icon: "appearance", sections: [{ rows: [
     { id: "colors", title: "settings.colors", words: "theme color scheme light dark mode", options: ["settings.light", "settings.dark"],
-      control: (p, label) => <Choice label={label} value={p.colors} onChange={(colors) => setPrefs({ colors })} options={["system", "light", "dark"].map((k) => [k, t(`settings.${k}`)])} /> },
+      control: (p, label) => <Select label={label} value={p.colors} onChange={(colors) => setPrefs({ colors })} options={["system", "light", "dark"].map((k) => [k, t(`settings.${k}`)])} /> },
     { id: "font", title: "settings.font", words: "font typeface",
       control: (p, label) => <input className="text" aria-label={label} value={p.font} placeholder="system-ui" spellCheck="false" autoComplete="off" onChange={(e) => setPrefs({ font: e.target.value })} /> },
     { id: "scale", title: "settings.scale", words: "zoom size scale",
-      control: (p, label) => <Choice label={label} value={p.scale} onChange={(scale) => setPrefs({ scale: Number(scale) })} options={SCALES.map((s) => [s, `${s}%`])} /> },
+      control: (p, label) => <Select label={label} value={p.scale} onChange={(scale) => setPrefs({ scale: Number(scale) })} options={SCALES.map((s) => [s, `${s}%`])} /> },
     { id: "motion", title: "settings.motion", words: "reduce motion animation",
-      control: (p, label) => <Choice label={label} value={p.motion} onChange={(motion) => setPrefs({ motion })} options={[["system", t("settings.system")], ["on", t("option.on")], ["off", t("option.off")]]} /> },
+      control: (p, label) => <Select label={label} value={p.motion} onChange={(motion) => setPrefs({ motion })} options={[["system", t("settings.system")], ["on", t("option.on")], ["off", t("option.off")]]} /> },
   ] }] },
-  { id: "shortcuts", icon: "keys", words: "keyboard hotkey keys", sections: [{ title: "settings.app", rows: APP_KEYS.map(keyRow) }, { title: "settings.player", rows: PLAYER_KEYS.map(keyRow) }] },
+  { id: "shortcuts", icon: "keys", words: "keyboard hotkey keys", sections: [{ title: "settings.app", rows: APP_KEYS.map(keyRow("app")) }, { title: "settings.view", rows: LIST_KEYS.map(keyRow("list")) }, { title: "settings.player", rows: PLAYER_KEYS.map(keyRow("player")) }] },
   { id: "about", icon: "info", words: "about license credits", sections: [
     { rows: [link("settings.source", "https://github.com/rbstxt/simplerender", { words: "github source" })] },
     { title: "settings.engines", rows: [["TurboTurboWarp", "https://github.com/TurboTurboWarp/1"], ["FastWarp", "https://github.com/rbstxt/fastwarp"], ["TurboWarp", "https://github.com/TurboWarp/scaffolding"]]

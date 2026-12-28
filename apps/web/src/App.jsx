@@ -69,7 +69,7 @@ const same = (a, b) => a && b && Object.keys(a).every((k) => a[k] === b[k]);
 
 const megabytes = (bytes) => `${fixed(bytes / 1e6, bytes < 1e7 ? 1 : 0)}MB`;
 
-function JobBar({ job }) {
+function JobBar({ job, offer }) {
   const busy = run.isBusy(job);
   const used = job.result;
   const next = used && run.nextEngine(used.engine);
@@ -86,7 +86,9 @@ function JobBar({ job }) {
               {next && <span className="advice">{t(used.engine === "ttw" ? "job.odd" : "job.unstable")}{" "}
                 <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{t("job.redrawWith", { engine: run.ENGINES[next] })}</button> <Key>E</Key></span>}
               {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{t(used ? "job.redraw" : "job.render")}<Key>R</Key></button>}
-              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />{t("job.save", { size: megabytes(used.size) })}<Key>S</Key></a>}
+              {used && <span className="save"><a className="primary button" {...keyed("S")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.saveByHand(job.id)}><Icon name="save" />{t("job.save", { size: megabytes(used.size) })}<Key>S</Key></a>
+                {offer && <span className="bubble" role="status">{t("save.offer")}<span><button className="quiet" onClick={() => run.answerOffer(false)}>{t("save.no")}</button><button className="primary" onClick={() => run.answerOffer(true)}>{t("save.yes")}</button></span></span>}
+              </span>}
             </>}
       </div>
     </section>
@@ -142,7 +144,7 @@ function useLayout({ layout, scale }) {
 }
 
 export function App() {
-  const { jobs, selected, settings, page } = useSyncExternalStore(run.subscribe, run.getState);
+  const { jobs, selected, settings, page, offer } = useSyncExternalStore(run.subscribe, run.getState);
   const layout = useLayout(usePrefs()); // all text is written again when the language changes
   const job = page ? null : jobs.find((j) => j.id === selected);
   const List = layout === "tabs" ? Tabs : Sidebar;
@@ -200,7 +202,7 @@ export function App() {
         </div>
         {page ? <Preferences page={page} /> : !job && lists ? <Picker key={lists.map((l) => l.id).join()} lists={lists} settings={settings} added={new Set(jobs.map((j) => j.source.pid))}
           onAdd={(projects) => { setLists(null); run.addProjects(projects); }} onClose={() => setLists(null)} />
-          : !job ? <Home settings={settings} add={add} /> : !job.failedLoad && <JobBar key={job.id} job={job} />}
+          : !job ? <Home settings={settings} add={add} /> : !job.failedLoad && <JobBar key={job.id} job={job} offer={offer && !settings.autoDownload} />}
       </main>
       {dropping && <div className="drop">{t("home.drop")}</div>}
     </div>
