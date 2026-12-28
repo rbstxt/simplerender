@@ -33,6 +33,13 @@ button:not(:disabled), select:not(:disabled), .button { cursor: pointer; }
 .primary:hover:not(:disabled) { opacity: .88; }
 .primary:disabled { background: var(--active); color: var(--muted); }
 .bad { color: var(--bad) !important; }
+kbd { font: inherit; font-size: 12px; opacity: .55; }
+.row kbd { margin-left: auto; padding: 0 2px; }
+.select kbd { padding: 0 8px 0 4px; }
+fieldset:disabled kbd { visibility: hidden; }
+/* Letters go into the box while typing. On a touch screen there are no keys. */
+body:has(:is(input[type="text"], input[type="number"]):focus) :is(main, li) kbd:not([data-always]) { visibility: hidden; }
+@media (hover: none), (max-width: 760px) { kbd { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100dvh; padding: 8px 8px 8px 0; }
@@ -49,6 +56,7 @@ nav li { position: relative; border-radius: 6px; overflow: hidden; }
 .remove { position: absolute; right: 6px; top: calc(50% - 14px); opacity: 0; }
 li:hover .remove, .remove:focus-visible { opacity: 1; }
 li:hover > .row, li:has(.remove:focus-visible) > .row { padding-right: 40px; }
+li:hover kbd, li:has(.remove:focus-visible) kbd { display: none; }
 @media (hover: none) { .remove { opacity: 1; } nav li > .row { padding-right: 40px; } }
 nav li i { position: absolute; inset: auto 0 0; height: 2px; background: var(--text); transform-origin: left; }
 nav footer { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
@@ -89,8 +97,8 @@ input[type="range"]::-moz-range-thumb { width: var(--knob); height: var(--knob);
 .player:fullscreen[data-playing="true"][data-idle] .controls { opacity: 0; }
 .player:fullscreen .controls:has(:focus-visible) { opacity: 1; }
 .keys { anchor-name: --keys; }
-.keys-list { margin: 0; }
-.keys-list div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 8px; }
+dl.keys-list { margin-inline: 0; }
+.keys-list div { break-inside: avoid; display: flex; justify-content: space-between; gap: 16px; padding: 4px 8px; }
 .keys-list dd { margin: 0; color: var(--muted); white-space: nowrap; }
 .stage progress { height: 3px; aspect-ratio: auto; translate: 0 calc(min(50cqh - 22px, 50cqw * 9 / 16) - 2px); appearance: none; border: 0; background: #ffffff40; }
 .stage progress::-webkit-progress-bar { background: #ffffff40; }
@@ -116,9 +124,10 @@ input[type="range"]::-moz-range-thumb { width: var(--knob); height: var(--knob);
 .select select { height: 28px; padding: 0 6px; }
 .percent { padding: 0 10px; }
 .zoom input { width: 48px; font: inherit; color: inherit; text-align: right; border: 0; background: none; border-radius: 4px; }
-.more { position: relative; anchor-name: --more; }
-.more[data-changed="true"]::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+.more { padding: 0 8px; position: relative; anchor-name: --more; }
+.more[data-changed="true"]::after { content: ""; position: absolute; top: 4px; left: 22px; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
 [popover] { width: 280px; padding: 6px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0003; }
+.keys-list { width: 600px; max-width: calc(100vw - 32px); max-height: 80vh; overflow-y: auto; columns: 260px; column-gap: 8px; }
 @supports (position-area: block-end) {
   [popover] { inset: auto; margin: 6px 0; position-anchor: --more; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
   .keys-list { position-anchor: --keys; position-area: block-start span-inline-start; }

@@ -1,5 +1,6 @@
 import { isWanted, soundMode } from "@simplerender/core/sound.js";
 import { useRef } from "react";
+import { Key, keyed } from "./Key.jsx";
 import { changePlan, resetPlan } from "./runner.js";
 
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
@@ -73,7 +74,7 @@ export function Timeline({ job, disabled }) {
       <p>
         <span>{clock(from)}から{clock(to)}まで（{plan.durationSec.toFixed(1)}秒）</span>
         <span>{songs.length ? `入る音は${songs.join("、")}` : "音なし"}</span>
-        {job.planEdited && !disabled && <button className="link" onClick={() => resetPlan(job.id)}>自動判定に戻す</button>}
+        {job.planEdited && !disabled && <span><button className="link" {...keyed("Z")} onClick={() => resetPlan(job.id)}>自動判定に戻す</button> <Key>Z</Key></span>}
       </p>
     </div>
   );

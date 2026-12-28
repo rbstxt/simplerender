@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
+import { keyText } from "./Key.jsx";
 
 const SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 const HELP = [
   ["Space　K", "再生と一時停止"], [",　.", "1コマ戻る、進む"], ["←　→", "5秒戻る、進む"], ["Shift + ←　→", "1秒戻る、進む"],
   ["J　L", "10秒戻る、進む"], ["0〜9", "全体の0〜90%へ移動"], ["Home　End", "最初、最後へ移動"], ["↑　↓", "音量"],
   ["M", "消音"], ["<　>", "再生速度"], ["F", "全画面"], ["?", "この一覧"],
+  ["N", "新しい作品"], ["[　]", "前の作品、次の作品"], ["S", "保存"], ["R", "描き直す"], ["E", "別のエンジンで描き直す"], ["X", "描画を中止"],
+  ["Z", "範囲を自動判定に戻す"], ["Q　P　B", "画質、FPS、ブラー"], ["G", "その他の設定"], [keyText("⌘O"), "sb3を開く（新しい作品の画面）"],
 ];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clock = (s) => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon.jsx";
+import { Key, keyed, pressKey } from "./Key.jsx";
 import { Player } from "./Player.jsx";
 import { Timeline } from "./Timeline.jsx";
 import { pageOf, projectIds } from "./project.js";
@@ -30,13 +31,14 @@ function addFiles(files) {
   return projects.length > 0;
 }
 
-function Select({ label, named, value, onChange, options }) {
+function Select({ label, named, hotkey, value, onChange, options }) {
   return (
     <label className="select">
       <span className={named ? "" : "sr-only"}>{label}</span>
-      <select value={value} title={label} onChange={(e) => onChange(e.target.value)}>
+      <select value={value} title={label} {...(hotkey && keyed(hotkey))} onChange={(e) => onChange(e.target.value)}>
         {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>
+      {hotkey && <Key>{hotkey}</Key>}
     </label>
   );
 }
@@ -65,12 +67,12 @@ function Settings({ value, onChange }) {
   const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
   return (
     <>
-      <Select label="画質" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
-      <Select label="FPS" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
-      <Select label="モーションブラー" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
+      <Select label="画質" hotkey="Q" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
+      <Select label="FPS" hotkey="P" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
+      <Select label="モーションブラー" hotkey="B" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
         options={[[0, "ブラーなし"], [0.25, "ブラー弱"], [0.5, "ブラー標準"], [1, "ブラー強"]]} />
-      <button type="button" className="quiet square more" popoverTarget="more-settings" data-changed={changed}
-        title="その他の設定" aria-label={changed ? "その他の設定（変更あり）" : "その他の設定"}><Icon name="settings" /></button>
+      <button type="button" className="quiet more" {...keyed("G")} popoverTarget="more-settings" data-changed={changed}
+        title="その他の設定" aria-label={changed ? "その他の設定（変更あり）" : "その他の設定"}><Icon name="settings" /><Key>G</Key></button>
       <div id="more-settings" popover="auto" role="group" aria-label="その他の設定">
         <Select named label="エンジン" value={value.engine} onChange={(engine) => onChange({ engine })} options={Object.entries(run.ENGINES)} />
         <Select named label="入れる音" value={value.sounds} onChange={(sounds) => onChange({ sounds })} options={Object.entries(run.SOUNDS)} />
@@ -114,7 +116,7 @@ function Home({ settings }) {
         <div className="bar">
           <Settings value={settings} onChange={run.saveSettings} />
           <span className="space" />
-          <button type="button" className="quiet" onClick={() => picker.current.click()}><Icon name="file" />sb3を開く</button>
+          <button type="button" className="quiet" {...keyed("⌘O")} onClick={() => picker.current.click()}><Icon name="file" />sb3を開く<Key>⌘O</Key></button>
           <input ref={picker} type="file" accept=".sb3" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
       </form>
@@ -137,12 +139,12 @@ function JobBar({ job }) {
         <fieldset disabled={busy}><Settings value={job.settings} onChange={(s) => run.changeJob(job.id, s)} /></fieldset>
         <span className="space" />
         {busy
-          ? <button className="quiet" onClick={() => run.cancel(job.id)}>中止</button>
+          ? <button className="quiet" {...keyed("X")} onClick={() => run.cancel(job.id)}>中止<Key>X</Key></button>
           : <>
               {next && <span className="advice">{used.engine === "ttw" ? "描画がおかしいときは" : "それでも安定しないときは"}
-                <button className="link" onClick={() => run.rerun(job.id, { engine: next })}>{run.ENGINES[next]}で描き直す</button></span>}
-              {changed && <button className={used ? "quiet" : "primary"} onClick={() => run.rerun(job.id)}>{used ? "描き直す" : "描画する"}</button>}
-              {used && <a className="primary button" href={used.url} download={`${job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro"}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存</a>}
+                <button className="link" {...keyed("E")} onClick={() => run.rerun(job.id, { engine: next })}>{run.ENGINES[next]}で描き直す</button> <Key>E</Key></span>}
+              {changed && <button className={used ? "quiet" : "primary"} {...keyed("R")} onClick={() => run.rerun(job.id)}>{used ? "描き直す" : "描画する"}<Key>R</Key></button>}
+              {used && <a className="primary button" {...keyed("S")} href={used.url} download={`${job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro"}.mp4`} onClick={() => run.markSaved(job.id)}><Icon name="save" />保存<Key>S</Key></a>}
             </>}
       </div>
     </section>
@@ -161,7 +163,7 @@ function Stage({ job }) {
       <div role="status">
         <p>{job.error || statusText(job)}</p>
         {job.errorDetail && <p className="detail">{job.errorDetail}</p>}
-        {job.status === "error" && <button className="quiet" onClick={() => run.rerun(job.id)}>再試行</button>}
+        {job.status === "error" && <button className="quiet" {...keyed("R")} onClick={() => run.rerun(job.id)}>再試行<Key>R</Key></button>}
       </div>
     </div>
   );
@@ -178,6 +180,8 @@ export function App() {
   const { jobs, selected, settings } = useSyncExternalStore(run.subscribe, run.getState);
   const job = jobs.find((j) => j.id === selected);
   const [dropping, setDropping] = useState(false);
+  const at = jobs.indexOf(job);
+  const neighbor = (j) => ({ [at - 1]: "[", [at + 1]: "]" })[jobs.indexOf(j)];
 
   useEffect(() => {
     const paste = (e) => {
@@ -191,7 +195,7 @@ export function App() {
       setDropping(false);
       if (!addFiles(e.dataTransfer.files)) add(e.dataTransfer.getData("text"));
     };
-    const on = { paste, dragover: over, dragleave: leave, drop };
+    const on = { keydown: pressKey, paste, dragover: over, dragleave: leave, drop };
     for (const [name, fn] of Object.entries(on)) window.addEventListener(name, fn);
     return () => { for (const [name, fn] of Object.entries(on)) window.removeEventListener(name, fn); };
   }, []);
@@ -200,13 +204,14 @@ export function App() {
     <div className="app">
       <nav aria-label="作品">
         <button className="brand" aria-label="SimpleRender、新しい作品" onClick={() => run.select(null)}>SimpleRender</button>
-        <button className={job ? "row" : "row active"} onClick={() => run.select(null)}><Icon name="add" />新しい作品</button>
+        <button className={job ? "row" : "row active"} {...keyed("N")} onClick={() => { run.select(null); document.querySelector(".url input")?.focus(); }}><Icon name="add" />新しい作品<Key>N</Key></button>
         <ul>
           {jobs.map((j) => (
             <li key={j.id} className={j === job ? "active" : ""}>
-              <button className="row" aria-current={j === job} onClick={() => run.select(j.id)}>
+              <button className="row" aria-current={j === job} {...(neighbor(j) && keyed(neighbor(j)))} onClick={() => run.select(j.id)}>
                 {j.thumbnail ? <img src={j.thumbnail} alt="" /> : <span className="thumb" />}
                 <span className="name">{j.title}<small className={j.status === "error" ? "bad" : ""}>{statusText(j)}</small></span>
+                {neighbor(j) && <Key>{neighbor(j)}</Key>}
               </button>
               <button className="quiet square remove" aria-label={`${j.title}を一覧から消す`} title="一覧から消す" onClick={() => run.remove(j.id)}><Icon name="close" /></button>
               {BUSY.includes(j.status) && j.status !== "queued" && <i style={{ scale: `${j.status === "rendering" ? j.progress : 0} 1` }} />}
