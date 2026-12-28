@@ -59,6 +59,7 @@ const PAGES = [
     { rows: [link("settings.source", "https://github.com/rbstxt/simplerender", { words: "github source" })] },
     { title: "settings.engines", rows: [["TurboTurboWarp", "https://github.com/TurboTurboWarp/1"], ["FastWarp", "https://github.com/rbstxt/fastwarp"], ["TurboWarp", "https://github.com/TurboWarp/scaffolding"]]
       .map(([name, url]) => link(null, url, { name })) },
+    { name: "UI", rows: [link(null, "https://github.com/anomalyco/opencode", { name: "OpenCode", words: "ui design credits" })] },
   ] },
 ];
 const titleOf = (row) => row.name ?? t(row.title, row.values);
@@ -146,7 +147,7 @@ export function Preferences({ page: id }) {
         {page.Body ? <page.Body title={t(`settings.${page.id}`)} prefs={prefs} /> : <h1>{t(`settings.${page.id}`)}</h1>}
         {!page.Body && page.sections.map((s, i) => (
           <section key={i}>
-            {s.title && <h2>{t(s.title)}</h2>}
+            {(s.name || s.title) && <h2>{s.name ?? t(s.title)}</h2>}
             <ul>{s.rows.map((row) => <li key={row.id} id={`setting-${row.id}`}><span>{titleOf(row)}</span>{row.control(prefs, titleOf(row))}</li>)}</ul>
           </section>
         ))}

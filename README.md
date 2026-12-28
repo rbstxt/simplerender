@@ -35,6 +35,10 @@ npm run dev      # Web版の開発用サーバー
 
 コマンドを試すときは、先に `npx playwright install chromium --no-shell` でブラウザを入れ、`packages/cli/bin/simplerender` を実行します。
 
+## クレジット
+
+Web版のUIは、[OpenCode](https://github.com/anomalyco/opencode)（MIT）のデスクトップ版を大いに参考にしています。サイドバー、設定画面、メニュー、タイムラインの見た目と動きがそうです。OpenCodeの公式プロジェクトではなく、提携もしていません。
+
 ## ライセンス
 
 [MIT](LICENSE) です。例外は次のとおりです。
