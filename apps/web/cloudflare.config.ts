@@ -1,4 +1,4 @@
-import { defineConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -6,6 +6,15 @@ export default defineConfig({
     compatibilityDate: "2026-12-07",
     domains: ["render.1zworks.com"],
     workersDev: false,
-    assets: { notFoundHandling: "single-page-application" }, // /<project number> opens the app
+    entrypoint: "./worker.js",
+    env: {
+      ASSETS: bindings.assets(),
+      // per visitor
+      PROJECT_LIMIT: bindings.rateLimit({ namespace: "7301", simple: { limit: 60, period: 60 } }),
+      ASSET_LIMIT: bindings.rateLimit({ namespace: "7302", simple: { limit: 3000, period: 60 } }),
+    },
+    assets: {
+      notFoundHandling: "single-page-application", // /<project number> opens the app
+    },
   },
 });

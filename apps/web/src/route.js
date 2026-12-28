@@ -1,10 +1,9 @@
-/** Keeps the address and the selected project in step: /1386375516 is that project, / is the start page. */
+/** Keeps the address and the selected project in step: /1386375516 is that project on Scratch, /UUID one on Placeholder, / is the start page. */
+import { idInPath } from "./project.js";
 import { addIds, getState, select, subscribe } from "./runner.js";
 
-const idInAddress = () => location.pathname.match(/^\/(\d+)\/?$/)?.[1];
-
 function open() {
-  const pid = idInAddress();
+  const pid = idInPath(location.pathname);
   const { jobs, selected } = getState();
   if (!pid) return select(null);
   if (jobs.find((j) => j.id === selected)?.source.pid === pid) return;

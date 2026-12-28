@@ -8,6 +8,15 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../scripts/fetch-sb3.py", import.meta.url));
 
+test("fetch-sb3 --id reads Scratch and Placeholder links", () => {
+  const id = (source) => execFileSync("python3", ["-I", SCRIPT, "--id", source], { encoding: "utf8" }).trim();
+  const share = "2d662d0a-2e64-4841-9820-5c79a2d95784";
+  assert.equal(id(`https://share.turbowarp.org/projects/${share}`), share);
+  assert.equal(id(share), share);
+  assert.equal(id("https://scratch.mit.edu/projects/1285592106/"), "1285592106");
+  assert.equal(id("1285592106"), "1285592106");
+});
+
 test("fetch-sb3 --check rejects an .sb3 with missing assets", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb3-"));
   try {

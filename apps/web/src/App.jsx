@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon.jsx";
 import { Player } from "./Player.jsx";
 import { Timeline } from "./Timeline.jsx";
-import { projectIds } from "./project.js";
+import { pageOf, projectIds } from "./project.js";
 import * as run from "./runner.js";
 
 const BUSY = ["queued", "loading", "scouting", "rendering"];
@@ -221,7 +221,7 @@ export function App() {
       <main className={job ? "" : "empty"}>
         {job && (
           <header>
-            <h1>{job.source.pid ? <a href={`https://scratch.mit.edu/projects/${job.source.pid}`} target="_blank" rel="noreferrer">{job.title}</a> : job.title}</h1>
+            <h1>{job.source.pid ? <a href={pageOf(job.source.pid)} target="_blank" rel="noreferrer">{job.title}</a> : job.title}</h1>
             {job.author && <span>{job.author}</span>}
             <output>{summary(job)}</output>
           </header>

@@ -2,7 +2,7 @@
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { outputLayout } from "@simplerender/core/project.js";
 import { soundMode } from "@simplerender/core/sound.js";
-import { UserError, downloadProject, openProject, prepareProject } from "./project.js";
+import { UserError, downloadProject, isShare, openProject, prepareProject } from "./project.js";
 
 /** In the order to try them: fastest first, most faithful last. */
 export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp: "TurboWarp" };
@@ -46,7 +46,8 @@ function add(source, details) {
   work();
 }
 export const addIds = (ids) => ids.forEach((pid) => add({ pid }, {
-  title: pid, thumbnail: `https://uploads.scratch.mit.edu/get_image/project/${pid}_480x360.png`,
+  title: isShare(pid) ? "Placeholderの作品" : pid,
+  thumbnail: isShare(pid) ? null : `https://uploads.scratch.mit.edu/get_image/project/${pid}_480x360.png`,
 }));
 export const addFile = (file) => add({ file }, { title: file.name.replace(/\.sb3$/i, "") });
 

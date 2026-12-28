@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Download a shared Scratch project as an .sb3 (and optional .meta.json).
+"""Download a shared Scratch or Placeholder (share.turbowarp.org) project as an .sb3 (and optional .meta.json).
 
 Usage:
-  fetch-sb3.py <scratch-url|id> <out.sb3> [--meta <meta.json>]
+  fetch-sb3.py <url|id> <out.sb3> [--meta <meta.json>]
+  fetch-sb3.py --id <url|id>        print the project ID
   fetch-sb3.py --check <file.sb3>   exit 0 when no asset is missing
 """
 import argparse
 import hashlib
+import html
 import io
 import json
 import os
@@ -43,20 +45,31 @@ def is_complete(path: str) -> bool:
         return False
 
 
-def main() -> None:
-    if len(sys.argv) == 3 and sys.argv[1] == "--check":
-        raise SystemExit(0 if is_complete(sys.argv[2]) else 1)
-    parser = argparse.ArgumentParser()
-    parser.add_argument("source", help="Scratch project URL or numeric ID")
-    parser.add_argument("output", help="Output .sb3 path")
-    parser.add_argument("--meta", help="Optional path to write project metadata JSON")
-    args = parser.parse_args()
+UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
-    m = re.search(r"(?:projects/)?(\d+)", args.source)
+
+def project_id(source: str) -> str:
+    """A UUID for Placeholder, a number for Scratch."""
+    m = re.search(rf"(?:share\.turbowarp\.org/projects/|^)({UUID})", source) or re.search(r"(?:projects/)?(\d+)", source)
     if not m:
-        raise SystemExit(f"Could not extract Scratch project ID from: {args.source!r}")
-    pid = m.group(1)
+        raise SystemExit(f"Could not extract a project ID from: {source!r}")
+    return m.group(1)
 
+
+def open_share(pid: str):
+    """Returns the metadata, project.json and the address of each asset, from Placeholder."""
+    site = "https://share.turbowarp.org"
+    page = http_get(f"{site}/projects/{pid}").decode()
+    title = re.search(r'<meta property="og:title" content="([^"]*)"', page)
+    # The file list is on the page, or at its own address in newer versions of the site.
+    listed = re.search(r'data-md5exts-to-sha256="([^"]*)"', page)
+    hashes = json.loads(html.unescape(listed.group(1)) if listed else http_get(f"{site}/api/projects/{pid}/assets"))
+    raw = http_get(f"{site}/api/projects/{pid}")
+    return {"title": html.unescape(title.group(1)) if title else ""}, raw, lambda name: f"{site}/api/assets/{hashes[name]}"
+
+
+def open_scratch(pid: str):
+    """Returns the metadata, project.json and the address of each asset, from Scratch."""
     meta = json.loads(http_get(f"https://api.scratch.mit.edu/projects/{pid}"))
     token = meta.get("project_token")
     if not token:
@@ -64,8 +77,24 @@ def main() -> None:
             f"Scratch API did not return project_token for {pid} "
             "(project may be unshared or blocked from this IP)"
         )
-
     raw = http_get(f"https://projects.scratch.mit.edu/{pid}?token={token}")
+    return meta, raw, lambda name: f"https://assets.scratch.mit.edu/internalapi/asset/{name}/get/"
+
+
+def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--id":
+        print(project_id(sys.argv[2]))
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--check":
+        raise SystemExit(0 if is_complete(sys.argv[2]) else 1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", help="Scratch or Placeholder project URL or ID")
+    parser.add_argument("output", help="Output .sb3 path")
+    parser.add_argument("--meta", help="Optional path to write project metadata JSON")
+    args = parser.parse_args()
+
+    pid = project_id(args.source)
+    meta, raw, asset_url = (open_share if "-" in pid else open_scratch)(pid)
     # Scratch may return project.json wrapped in a ZIP, usually without any assets.
     bundled: dict[str, bytes] = {}
     if raw[:2] == b"PK":
@@ -88,7 +117,7 @@ def main() -> None:
             assets[name] = None
 
     def fetch_asset(name: str) -> tuple[str, bytes]:
-        data = bundled.get(name) or http_get(f"https://assets.scratch.mit.edu/internalapi/asset/{name}/get/")
+        data = bundled.get(name) or http_get(asset_url(name))
         if hashlib.md5(data).hexdigest() != name.split(".")[0]:
             raise SystemExit(f"MD5 mismatch for asset: {name}")
         return name, data

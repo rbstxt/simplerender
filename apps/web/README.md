@@ -2,6 +2,8 @@
 
 https://render.1zworks.com で公開しているアプリです。作品のURLを貼ると、描画から動画の保存までをそのPCのGPUで行います。動画がサーバーに送られることはありません。
 
+Scratchのほか、[Placeholder](https://share.turbowarp.org)（`share.turbowarp.org/projects/…`）の作品も開けます。
+
 ## 開発と公開
 
 リポジトリの一番上で実行します。Node.js 22.23以上（22系）、24.22以上（24系）、26.12以上のどれかと、Git、curlが必要です。
@@ -9,14 +11,15 @@ https://render.1zworks.com で公開しているアプリです。作品のURL�
 ```bash
 npm ci
 npm run dev      # 開発用サーバー
-npm run build    # apps/web/.cloudflare/output に静的ファイルを出力
+npm run build    # apps/web/.cloudflare/output に出力
 npm run deploy   # Cloudflareへ公開
 ```
 
 自分の環境に公開するときは、[cloudflare.config.ts](cloudflare.config.ts) の名前とドメインを書き換えてください。
 
 - WebGPUとH.264のハードウェアエンコードを使います。
-- `https://render.1zworks.com/作品の番号` を開くと、その作品を読み込んで描画を始めます。
+- `https://render.1zworks.com/作品の番号` を開くと、その作品を読み込んで描画を始めます。リンクを貼ると、作品のタイトル、説明、サムネイルがプレビューに出ます（Placeholderの作品にサムネイルはありません）。
+- Placeholderは他のサイトからの読み込み（CORS）を許可していないので、作品の取得だけを [worker.js](worker.js) が中継します。中継するのは作品のデータと素材の取得だけです。1人あたり1分に作品60回、素材3000回までで、素材は1年、作品のデータは1日、題名は1時間キャッシュします。
 - エンジンの標準はTurboTurboWarpです。描画がおかしいときはFastWarp、それでも安定しないときはTurboWarpで描き直せます。描画に失敗したときは、この順に自動で切り替わります。
 - 配信先では、すべてのファイルに `Access-Control-Allow-Origin: *` が必要です（描画用のiframeを隔離しているため）。Cloudflareでは `public/_headers` がそのまま使えます。
 - 出力の `engines/` にはGPL-3.0のエンジンが入ります。公開するときは、同梱されるLICENSEも一緒に配信してください。
@@ -31,4 +34,5 @@ npm run deploy   # Cloudflareへ公開
 | --- | --- |
 | `src/` | 画面（React）と、作品を順番に処理する部分 |
 | `frame/` | iframeの中で動く描画、モーションブラー、書き出し |
+| `worker.js` | Placeholderの中継と、リンクのプレビュー（Cloudflare Workers） |
 | `scripts/engines.mjs` | エンジン本体を取得して `public/engines/` に置く |

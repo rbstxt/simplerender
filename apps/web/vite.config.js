@@ -10,8 +10,7 @@ export default defineConfig({
   plugins: [react(), cloudflare()],
   server: { cors, fs: { allow: ["../.."] } },
   preview: { cors },
-  build: {
-    target: "es2023",
-    rolldownOptions: { input: ["index.html", "frame.html"] },
-  },
+  build: { target: "es2023" },
+  // Only for the pages: the relay in worker.js is built separately.
+  environments: { client: { build: { rolldownOptions: { input: ["index.html", "frame.html"] } } } },
 });

@@ -13,9 +13,10 @@ ROOT="$(cd -P "$CLI/../.." && pwd)"
 
 usage() {
   cat <<'EOF'
-Usage: simplerender <scratch-url|id|file.sb3> [options]
+Usage: simplerender <url|id|file.sb3> [options]
        simplerender --stop [--session <name>]
 
+Takes projects from scratch.mit.edu and share.turbowarp.org (Placeholder).
 Render Scratch intros to video on this computer, or on a Google Colab GPU with --colab.
 Defaults: 1920x1080 (HD), 60fps, ZSMB motion blur ON, auto main-intro detection,
 virtualized timer & 'days since 2000'.
@@ -212,15 +213,14 @@ if [ -f "$SRC" ]; then
   SB3_FILE="$SRC"
   DEFAULT_STEM="$(basename "$SRC" .sb3)"
 else
-  PID="$(python3 -c 'import re,sys; m=re.search(r"(?:projects/)?(\d+)", sys.argv[1]); print(m.group(1) if m else "")' "$SRC")"
-  if [ -z "$PID" ]; then
-    echo "Error: Could not parse Scratch project ID or local .sb3 from '$SRC'" >&2
+  PID="$(python3 -I "$CLI/scripts/fetch-sb3.py" --id "$SRC" 2>/dev/null)" || {
+    echo "Error: '$SRC' is neither a project URL or ID nor a local .sb3" >&2
     exit 2
-  fi
+  }
   SB3_FILE="$CACHE_DIR/${PID}.sb3"
   META_FILE="$CACHE_DIR/${PID}.meta.json"
   if [ "$NO_CACHE" = "1" ] || ! python3 -I "$CLI/scripts/fetch-sb3.py" --check "$SB3_FILE"; then
-    echo "[simplerender] Downloading Scratch project $PID..." >&2
+    echo "[simplerender] Downloading project $PID..." >&2
     python3 -I "$CLI/scripts/fetch-sb3.py" "$PID" "$SB3_FILE" --meta "$META_FILE"
   else
     echo "[simplerender] Using cached $SB3_FILE (pass --no-cache to re-download)" >&2

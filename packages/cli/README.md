@@ -22,6 +22,7 @@ Node.js 20以上、FFmpeg、Python 3、zip、unzip が必要です。Mac に Hom
 
 ```bash
 simplerender 1285592106                       # 作品IDでも可
+simplerender https://share.turbowarp.org/projects/…   # Placeholderの作品も可
 simplerender ./intro.sb3 -o intro.mp4         # 手元のファイルから
 simplerender 1285592106 --4k
 simplerender 1285592106 --no-blur --bg green  # ブラーなし、背景を緑に
