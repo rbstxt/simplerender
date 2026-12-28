@@ -145,6 +145,8 @@ export default {
       if (!path) return fail(404);
       return request.method === "GET" ? list(request, env, path) : fail(405, { Allow: "GET" });
     }
+    // While a new version spreads, some servers lack its files. The page in their place would be kept for a year.
+    if (/^\/(?:assets|engines|fonts)\//.test(pathname)) return fail(404);
     if (!pathname.startsWith("/share/")) return page(request, env);
     const [, project, info, asset] = pathname.match(ROUTE) ?? [];
     if (!project && !asset) return fail(404);
