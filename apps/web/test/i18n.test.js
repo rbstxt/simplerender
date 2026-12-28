@@ -18,7 +18,8 @@ test("every language says everything, with the same values and its own plural fo
     for (const [key, text] of Object.entries(ja)) {
       if (typeof text === "string") assert.equal(slots(words[key]), slots(text), `${code} ${key}`);
       else {
-        assert.deepEqual(Object.keys(words[key]).sort(), [...new Intl.PluralRules(code).resolvedOptions().pluralCategories].sort(), `${code} ${key}`);
+        // A newer ICU may know more forms than this one.
+        for (const form of new Intl.PluralRules(code).resolvedOptions().pluralCategories) assert.ok(form in words[key], `${code} ${key} ${form}`);
         for (const form of Object.values(words[key])) assert.ok([slots(text.other), ""].includes(slots(form)), `${code} ${key}`);
       }
     }
