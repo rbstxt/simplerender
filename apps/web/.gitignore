@@ -1,6 +1,9 @@
-node_modules/
-dist/
-.engines/
-public/engines/
 .cloudflare/
+.dev.vars
+.engines/
+.env
 .wrangler/
+data/
+dist/
+node_modules/
+public/engines/

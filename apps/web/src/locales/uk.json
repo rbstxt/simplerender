@@ -232,5 +232,22 @@
   "error.list": "Не вдалося завантажити список. Перевірте підключення.",
   "error.listStatus": "Не вдалося завантажити список (HTTP {status}). Повторіть спробу пізніше.",
   "error.noUser": "Користувача «{id}» не знайдено.",
-  "error.noStudio": "Студію {id} не знайдено."
+  "error.noStudio": "Студію {id} не знайдено.",
+
+  "share.title": "Посилання для поширення",
+  "share.login": "Увійти через Discord",
+  "share.limited": "Лише для вибраних користувачів",
+  "share.notAllowed": "Цей обліковий запис не може ділитися",
+  "share.logout": "Вийти",
+  "share.create": "Поділитися",
+  "share.sending": "Надсилання… {percent}%",
+  "share.copy": "Копіювати посилання",
+  "share.copied": "Скопійовано",
+  "share.remove": "Припинити доступ",
+  "share.mine": "Спільні відео",
+  "share.until": "До {date}",
+  "share.failed": "Не вдалося поділитися.",
+  "share.tooLarge": "Не можна ділитися відео понад {size}.",
+  "share.daily": "Не більше {n} відео на день.",
+  "share.full": "Сховище спільних відео заповнене."
 }

@@ -232,5 +232,22 @@
   "error.list": "Không tải được danh sách. Hãy kiểm tra kết nối mạng.",
   "error.listStatus": "Không tải được danh sách (HTTP {status}). Vui lòng thử lại sau.",
   "error.noUser": "Không tìm thấy người dùng \"{id}\".",
-  "error.noStudio": "Không tìm thấy studio {id}."
+  "error.noStudio": "Không tìm thấy studio {id}.",
+
+  "share.title": "Liên kết chia sẻ",
+  "share.login": "Đăng nhập bằng Discord",
+  "share.limited": "Giới hạn cho người dùng được chọn",
+  "share.notAllowed": "Tài khoản này không thể chia sẻ",
+  "share.logout": "Đăng xuất",
+  "share.create": "Chia sẻ",
+  "share.sending": "Đang chia sẻ… {percent}%",
+  "share.copy": "Sao chép liên kết",
+  "share.copied": "Đã sao chép",
+  "share.remove": "Ngừng chia sẻ",
+  "share.mine": "Video đã chia sẻ",
+  "share.until": "Đến {date}",
+  "share.failed": "Không thể chia sẻ.",
+  "share.tooLarge": "Không thể chia sẻ video lớn hơn {size}.",
+  "share.daily": "Tối đa {n} video mỗi ngày.",
+  "share.full": "Bộ nhớ chia sẻ đã đầy."
 }

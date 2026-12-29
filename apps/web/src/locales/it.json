@@ -232,5 +232,22 @@
   "error.list": "Impossibile caricare l'elenco. Controlla la connessione.",
   "error.listStatus": "Impossibile caricare l'elenco (HTTP {status}). Riprova più tardi.",
   "error.noUser": "Utente «{id}» non trovato.",
-  "error.noStudio": "Studio {id} non trovato."
+  "error.noStudio": "Studio {id} non trovato.",
+
+  "share.title": "Link di condivisione",
+  "share.login": "Accedi con Discord",
+  "share.limited": "Limitato a utenti selezionati",
+  "share.notAllowed": "Questo account non può condividere",
+  "share.logout": "Esci",
+  "share.create": "Condividi",
+  "share.sending": "Condivisione… {percent}%",
+  "share.copy": "Copia link",
+  "share.copied": "Copiato",
+  "share.remove": "Interrompi",
+  "share.mine": "Video condivisi",
+  "share.until": "Fino al {date}",
+  "share.failed": "Impossibile condividere.",
+  "share.tooLarge": "I video oltre {size} non possono essere condivisi.",
+  "share.daily": "Puoi condividere fino a {n} video al giorno.",
+  "share.full": "Spazio di condivisione esaurito."
 }

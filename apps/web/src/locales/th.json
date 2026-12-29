@@ -232,5 +232,22 @@
   "error.list": "ไม่สามารถโหลดรายการได้ โปรดตรวจสอบการเชื่อมต่อ",
   "error.listStatus": "ไม่สามารถโหลดรายการได้ (HTTP {status}) โปรดลองอีกครั้งในภายหลัง",
   "error.noUser": "ไม่พบผู้ใช้ “{id}”",
-  "error.noStudio": "ไม่พบสตูดิโอ {id}"
+  "error.noStudio": "ไม่พบสตูดิโอ {id}",
+
+  "share.title": "ลิงก์แชร์",
+  "share.login": "เข้าสู่ระบบด้วย Discord",
+  "share.limited": "จำกัดเฉพาะผู้ใช้ที่ได้รับสิทธิ์",
+  "share.notAllowed": "บัญชีนี้ไม่สามารถแชร์ได้",
+  "share.logout": "ออกจากระบบ",
+  "share.create": "แชร์",
+  "share.sending": "กำลังแชร์… {percent}%",
+  "share.copy": "คัดลอกลิงก์",
+  "share.copied": "คัดลอกแล้ว",
+  "share.remove": "หยุดแชร์",
+  "share.mine": "วิดีโอที่แชร์ไว้",
+  "share.until": "ถึง {date}",
+  "share.failed": "ไม่สามารถแชร์ได้",
+  "share.tooLarge": "ไม่สามารถแชร์วิดีโอที่ใหญ่กว่า {size} ได้",
+  "share.daily": "แชร์ได้สูงสุด {n} วิดีโอต่อวัน",
+  "share.full": "พื้นที่จัดเก็บสำหรับแชร์เต็มแล้ว"
 }

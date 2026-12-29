@@ -232,5 +232,22 @@
   "error.list": "Не удалось загрузить список. Проверьте подключение.",
   "error.listStatus": "Не удалось загрузить список (HTTP {status}). Повторите попытку позже.",
   "error.noUser": "Пользователь «{id}» не найден.",
-  "error.noStudio": "Студия {id} не найдена."
+  "error.noStudio": "Студия {id} не найдена.",
+
+  "share.title": "Общие ссылки",
+  "share.login": "Войти через Discord",
+  "share.limited": "Доступно только выбранным пользователям",
+  "share.notAllowed": "Этот аккаунт не может делиться видео",
+  "share.logout": "Выйти",
+  "share.create": "Поделиться",
+  "share.sending": "Загрузка… {percent}%",
+  "share.copy": "Копировать ссылку",
+  "share.copied": "Скопировано",
+  "share.remove": "Остановить",
+  "share.mine": "Опубликованные видео",
+  "share.until": "До {date}",
+  "share.failed": "Не удалось поделиться.",
+  "share.tooLarge": "Нельзя делиться видео больше {size}.",
+  "share.daily": "Можно делиться не более чем {n} видео в день.",
+  "share.full": "Хранилище общих видео заполнено."
 }

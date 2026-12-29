@@ -1,6 +1,6 @@
 # SimpleRender Web版
 
-https://render.1zworks.com で公開しているアプリです。作品のURLを貼ると、描画から動画の保存までをそのPCのGPUで行います。動画がサーバーに送られることはありません。
+https://render.1zworks.com で公開しているアプリです。作品のURLを貼ると、描画から動画の保存までをそのPCのGPUで行います。動画がサーバーに送られるのは、「共有」を押したときだけです。
 
 Scratchのほか、[Placeholder](https://share.turbowarp.org)（`share.turbowarp.org/projects/…`）の作品も開けます。
 
@@ -15,8 +15,6 @@ npm run build    # apps/web/.cloudflare/output に出力
 npm run deploy   # Cloudflareへ公開
 ```
 
-自分の環境に公開するときは、[cloudflare.config.ts](cloudflare.config.ts) の名前とドメインを書き換えてください。
-
 - WebGPUとH.264のハードウェアエンコードを使います。
 - `https://render.1zworks.com/作品の番号` を開くと、その作品の画面が出ます。リンクを開いただけでは作品を実行せず、再生ボタンを押すと始まります。リンクを貼ると、作品のタイトル、説明、サムネイルがプレビューに出ます（Placeholderの作品にサムネイルはありません）。
 - 入力欄はShift+Enterで改行でき、複数の作品をまとめて追加できます。`scratch.mit.edu/users/…` と `scratch.mit.edu/studios/…` のリンクか、`@ユーザー名` を入れると、作品の一覧から選べます。
@@ -28,6 +26,54 @@ npm run deploy   # Cloudflareへ公開
 - エンジンの標準はTurboTurboWarpです。描画がおかしいときはFastWarp、それでも安定しないときはTurboWarpで描き直せます。描画に失敗したときは、この順に自動で切り替わります。
 - 配信先では、すべてのファイルに `Access-Control-Allow-Origin: *` が必要です（描画用のiframeを隔離しているため）。Cloudflareでは `public/_headers` がそのまま使えます。
 - 出力の `engines/` にはGPL-3.0のエンジンが入ります。公開するときは、同梱されるLICENSEも一緒に配信してください。
+
+## 自分の環境で動かす
+
+設定は環境変数にまとまっていて、一覧は [.env.example](.env.example) にあります。どちらの方法でも、描画の機能に外部サービスの契約は要りません。
+
+### Node.js
+
+Node.js 24.22以上で動き、Cloudflareのアカウントは要りません。データベースはSQLite、動画は `data/` に保存します。
+
+```bash
+npm ci
+npm run build:node -w apps/web
+cp apps/web/.env.example apps/web/.env   # ORIGINなどを書く
+npm start -w apps/web                    # http://localhost:8080
+```
+
+WebGPUを使うので、localhost以外ではHTTPSが必要です。nginxやCaddyを前に置き、`TRUST_PROXY=1` にしてください。`dist/` だけを普通のWebサーバーに置くこともできます。見つからないパスに `index.html` を返し、`dist/_headers` のヘッダーを付けてください。その場合、Placeholderの作品、ユーザーとスタジオの一覧、リンクのプレビュー、共有リンクは使えません。
+
+### Cloudflare
+
+1. [cloudflare.config.ts](cloudflare.config.ts) の `name` と `domains` を書き換えます。共有リンクが要らなければ、`DB` から `ADMIN_TOKEN` までの行と `triggers` を消して `npm run deploy` すれば終わりです。
+2. 共有リンクを使うなら、`npx cf d1 create --name simplerender` と `npx cf r2 buckets create --name simplerender-videos` を実行し、`npx cf d1 migrations apply データベースのID` を `apps/web` で実行します。
+3. `.env.example` の最初の4つを書いたファイルを用意し、`npm run deploy -w apps/web -- --secrets-file ファイル` で公開します。
+
+### 共有リンク
+
+Discordでログインした、許可されたユーザーだけが動画をアップロードしてリンクを作れます。4つの値（`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`SESSION_SECRET`、`ADMIN_TOKEN`）がなければ、機能ごと画面に出ません。
+
+- 許可するユーザーは、環境変数 `MEMBERS` に書くか、APIで足します。`MEMBERS=*` なら全員です。
+
+  ```bash
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" https://example.com/api/members                                  # 一覧
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" -X PUT -d '{"name":"名前"}' https://example.com/api/members/ID     # 追加
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" -X DELETE https://example.com/api/members/ID                      # 削除
+  ```
+- 標準では30日で消え、1本200MB、1人1日20本、全体で50GBまでです。`SHARE_` で始まる変数で変えられます。
+- Cloudflareに置くときの1本の上限は、分割して送るのでリクエストの上限（100MB）に縛られません。
+
+### 差し替えられる部分
+
+サーバー側の処理は標準のRequestとResponseだけで書いてあり、次の部品を取り替えられます。
+
+| 部品 | 標準 | 替え方 |
+| --- | --- | --- |
+| 動画の保存先 | CloudflareではR2、Node.jsではフォルダ | `S3_*` を設定すると、S3互換のストレージ（R2、AWS、MinIO、Backblaze B2など）になります。ほかの保存先は、[share/files.js](share/files.js) の7つの関数を持つものを `env.FILES` に渡します |
+| データベース | CloudflareではD1、Node.jsではSQLite | D1と同じ呼び方のものを `env.DB` に渡します（例: [node/sqlite.js](node/sqlite.js)） |
+| ログイン | Discord | [share/discord.js](share/discord.js) の2つの関数を書き換えます |
+| サーバー | Cloudflare Workers、Node.js | [worker.js](worker.js) の `fetch(request, env)` を呼びます（例: [node/server.js](node/server.js)） |
 
 ## URLのパラメータ
 
@@ -55,5 +101,7 @@ npm run deploy   # Cloudflareへ公開
 | --- | --- |
 | `src/` | 画面（React）と、作品を順番に処理する部分 |
 | `frame/` | iframeの中で動く描画、モーションブラー、書き出し |
-| `worker.js` | Placeholderと作品一覧の中継、リンクのプレビュー（Cloudflare Workers） |
+| `worker.js` | Placeholderと作品一覧の中継、リンクのプレビュー |
+| `share/`、`migrations/` | 共有リンク（ログイン、アップロード、`/v/…` のページ）とデータベースの表 |
+| `node/` | Cloudflareを使わずに動かすためのサーバー |
 | `scripts/engines.mjs` | エンジン本体を取得して `public/engines/` に置く |

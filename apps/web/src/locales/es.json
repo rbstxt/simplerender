@@ -232,5 +232,22 @@
   "error.list": "No se pudo cargar la lista. Revisa tu conexión.",
   "error.listStatus": "No se pudo cargar la lista (HTTP {status}). Inténtalo más tarde.",
   "error.noUser": "No se encontró el usuario «{id}».",
-  "error.noStudio": "No se encontró el estudio {id}."
+  "error.noStudio": "No se encontró el estudio {id}.",
+
+  "share.title": "Enlaces para compartir",
+  "share.login": "Iniciar sesión con Discord",
+  "share.limited": "Solo para usuarios seleccionados",
+  "share.notAllowed": "Esta cuenta no puede compartir videos.",
+  "share.logout": "Cerrar sesión",
+  "share.create": "Compartir",
+  "share.sending": "Compartiendo… {percent}%",
+  "share.copy": "Copiar enlace",
+  "share.copied": "Copiado",
+  "share.remove": "Dejar de compartir",
+  "share.mine": "Videos compartidos",
+  "share.until": "Hasta el {date}",
+  "share.failed": "No se pudo compartir el video.",
+  "share.tooLarge": "No se pueden compartir videos de más de {size}.",
+  "share.daily": "Puedes compartir hasta {n} videos al día.",
+  "share.full": "El almacenamiento compartido está lleno."
 }

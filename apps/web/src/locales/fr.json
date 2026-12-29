@@ -232,5 +232,22 @@
   "error.list": "Impossible de charger la liste. Vérifiez votre connexion.",
   "error.listStatus": "Impossible de charger la liste (HTTP {status}). Réessayez plus tard.",
   "error.noUser": "L'utilisateur « {id} » est introuvable.",
-  "error.noStudio": "Le studio {id} est introuvable."
+  "error.noStudio": "Le studio {id} est introuvable.",
+
+  "share.title": "Liens de partage",
+  "share.login": "Se connecter avec Discord",
+  "share.limited": "Réservé à certains utilisateurs",
+  "share.notAllowed": "Ce compte ne peut pas partager de vidéos.",
+  "share.logout": "Se déconnecter",
+  "share.create": "Partager",
+  "share.sending": "Partage… {percent} %",
+  "share.copy": "Copier le lien",
+  "share.copied": "Copié",
+  "share.remove": "Arrêter le partage",
+  "share.mine": "Vidéos partagées",
+  "share.until": "Jusqu'au {date}",
+  "share.failed": "Impossible de partager la vidéo.",
+  "share.tooLarge": "Les vidéos de plus de {size} ne peuvent pas être partagées.",
+  "share.daily": "Vous pouvez partager jusqu'à {n} vidéos par jour.",
+  "share.full": "L'espace de partage est plein."
 }

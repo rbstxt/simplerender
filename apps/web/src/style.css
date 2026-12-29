@@ -377,6 +377,14 @@ mark { color: var(--found); background: none; }
 .conflict { flex-basis: 100%; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 6px; background: light-dark(#fefaec, #4b402566); color: light-dark(#68552b, #f3da9b); }
 .conflict span { flex: 1; }
 .conflict .quiet { color: inherit; }
+.shared { display: grid; min-width: 0; font-weight: 500; }
+.shared :is(a, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shared a:hover { text-decoration: underline; }
+.shared small { font-size: inherit; font-weight: 400; color: var(--muted); }
+.account { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.account img { width: 32px; height: 32px; border-radius: 50%; }
+.acts { display: flex; gap: 4px; flex: none; }
+.page h2.mine { margin-top: 28px; }
 .page .select { color: var(--text); }
 .page .value { font-weight: 500; }
 .page kbd { opacity: 1; color: var(--muted); font-size: inherit; white-space: nowrap; display: inline; }

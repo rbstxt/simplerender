@@ -232,5 +232,22 @@
   "error.list": "Liste konnte nicht geladen werden. Prüfe deine Verbindung.",
   "error.listStatus": "Liste konnte nicht geladen werden (HTTP {status}). Versuche es später erneut.",
   "error.noUser": "Benutzer „{id}“ nicht gefunden.",
-  "error.noStudio": "Studio {id} nicht gefunden."
+  "error.noStudio": "Studio {id} nicht gefunden.",
+
+  "share.title": "Links teilen",
+  "share.login": "Mit Discord anmelden",
+  "share.limited": "Nur für ausgewählte Nutzer",
+  "share.notAllowed": "Dieses Konto kann keine Videos teilen.",
+  "share.logout": "Abmelden",
+  "share.create": "Teilen",
+  "share.sending": "Wird geteilt… {percent} %",
+  "share.copy": "Link kopieren",
+  "share.copied": "Kopiert",
+  "share.remove": "Nicht mehr teilen",
+  "share.mine": "Geteilte Videos",
+  "share.until": "Bis {date}",
+  "share.failed": "Teilen fehlgeschlagen.",
+  "share.tooLarge": "Videos über {size} können nicht geteilt werden.",
+  "share.daily": "Du kannst höchstens {n} Videos pro Tag teilen.",
+  "share.full": "Der Speicher für geteilte Videos ist voll."
 }

@@ -232,5 +232,22 @@
   "error.list": "Gagal memuat daftar. Periksa koneksi Anda.",
   "error.listStatus": "Gagal memuat daftar (HTTP {status}). Coba lagi nanti.",
   "error.noUser": "Pengguna \"{id}\" tidak ditemukan.",
-  "error.noStudio": "Studio {id} tidak ditemukan."
+  "error.noStudio": "Studio {id} tidak ditemukan.",
+
+  "share.title": "Tautan berbagi",
+  "share.login": "Masuk dengan Discord",
+  "share.limited": "Terbatas untuk pengguna terpilih",
+  "share.notAllowed": "Akun ini tidak dapat berbagi",
+  "share.logout": "Keluar",
+  "share.create": "Bagikan",
+  "share.sending": "Membagikan… {percent}%",
+  "share.copy": "Salin tautan",
+  "share.copied": "Disalin",
+  "share.remove": "Hentikan berbagi",
+  "share.mine": "Video yang dibagikan",
+  "share.until": "Hingga {date}",
+  "share.failed": "Gagal berbagi.",
+  "share.tooLarge": "Video melebihi {size} tidak dapat dibagikan.",
+  "share.daily": "Maksimal {n} video per hari.",
+  "share.full": "Penyimpanan berbagi sudah penuh."
 }

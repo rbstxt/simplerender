@@ -232,5 +232,22 @@
   "error.list": "Couldn't load the list. Check your connection.",
   "error.listStatus": "Couldn't load the list (HTTP {status}). Try again later.",
   "error.noUser": "User \"{id}\" not found.",
-  "error.noStudio": "Studio {id} not found."
+  "error.noStudio": "Studio {id} not found.",
+
+  "share.title": "Share links",
+  "share.login": "Sign in with Discord",
+  "share.limited": "Limited to selected users",
+  "share.notAllowed": "This account can't share videos.",
+  "share.logout": "Sign out",
+  "share.create": "Share",
+  "share.sending": "Sharing… {percent}%",
+  "share.copy": "Copy link",
+  "share.copied": "Copied",
+  "share.remove": "Stop sharing",
+  "share.mine": "Shared videos",
+  "share.until": "Until {date}",
+  "share.failed": "Couldn't share video.",
+  "share.tooLarge": "Videos over {size} can't be shared.",
+  "share.daily": "You can share up to {n} videos per day.",
+  "share.full": "Share storage is full."
 }

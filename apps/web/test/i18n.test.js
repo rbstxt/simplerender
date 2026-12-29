@@ -29,7 +29,7 @@ test("every language says everything, with the same values and its own plural fo
 test("the interface only asks for words that exist", () => {
   for (const file of readdirSync(src).filter((f) => /\.jsx?$/.test(f))) {
     const code = readFileSync(new URL(file, src), "utf8");
-    for (const [, key] of code.matchAll(/"((?:status|summary|home|projects|job|list|option|timeline|picker|player|keys|settings|notice|error|detail|save)\.[a-zA-Z0-9]+)"/g)) assert.ok(key in ja, `${file}: ${key}`);
+    for (const [, key] of code.matchAll(/"((?:status|summary|home|projects|job|list|option|timeline|picker|player|keys|settings|notice|error|detail|save|share)\.[a-zA-Z0-9]+)"/g)) assert.ok(key in ja, `${file}: ${key}`);
   }
   for (const [, key] of [...Object.values(GROUPS), ...Object.values(FIXED)].flat()) assert.ok(key in ja, key);
 });

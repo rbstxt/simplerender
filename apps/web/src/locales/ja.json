@@ -232,5 +232,22 @@
   "error.list": "一覧を読み込めませんでした。通信状況を確認してください。",
   "error.listStatus": "一覧を読み込めませんでした（HTTP {status}）。時間をおいて再試行してください。",
   "error.noUser": "ユーザー「{id}」が見つかりません。",
-  "error.noStudio": "スタジオ {id} が見つかりません。"
+  "error.noStudio": "スタジオ {id} が見つかりません。",
+
+  "share.title": "共有リンク",
+  "share.login": "Discordでログイン",
+  "share.limited": "一部のユーザー向けの限定機能です",
+  "share.notAllowed": "このアカウントでは共有できません",
+  "share.logout": "ログアウト",
+  "share.create": "共有",
+  "share.sending": "共有中… {percent}%",
+  "share.copy": "リンクをコピー",
+  "share.copied": "コピーしました",
+  "share.remove": "共有をやめる",
+  "share.mine": "共有中の動画",
+  "share.until": "{date}まで",
+  "share.failed": "共有できませんでした。",
+  "share.tooLarge": "{size}を超える動画は共有できません。",
+  "share.daily": "1日に共有できるのは{n}本までです。",
+  "share.full": "共有の保存場所がいっぱいです。"
 }

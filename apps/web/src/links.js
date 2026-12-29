@@ -2,12 +2,13 @@
 const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const END = "[^\\s<>\"'、。」）]*";
 const NUMBER = /(?<![\w/.#=&?%-])(?<number>\d{4,})(?![\w.-])/.source;
+const HERE = globalThis.location?.host.replace(/[.\[\]]/g, "\\$&") ?? "render\\.1zworks\\.com"; // wherever this runs
 const LINK = new RegExp([
   `(?:https?://)?share\\.turbowarp\\.org/(?:api/)?projects/(?<share>${UUID})`,
   "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/projects/(?<scratch>\\d+)",
   "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/users/(?<user>[\\w-]+)",
   "(?:https?://)?(?:api\\.)?scratch\\.mit\\.edu/studios/(?<studio>\\d+)",
-  `(?<player>(?:https?://)?(?:(?:[\\w-]+\\.)?(?:turbowarp|fastwarp)\\.org|ttw\\.kobajin\\.com|render\\.1zworks\\.com)/${END})`,
+  `(?<player>(?:https?://)?(?:(?:[\\w-]+\\.)?(?:turbowarp|fastwarp)\\.org|ttw\\.kobajin\\.com|render\\.1zworks\\.com|${HERE})/${END})`,
   NUMBER,
 ].join("|"), "g");
 

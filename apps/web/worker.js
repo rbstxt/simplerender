@@ -13,7 +13,11 @@
  *   /scratch/users/NAME?offset=0      what a user shares, newest first
  *   /scratch/studios/ID?offset=0      what is in a studio
  * Answers {title, projects: [{id, title, author, shared, views}], next}, where `next` is the following offset or null.
+ *
+ * Links to finished videos are in share/.
  */
+import { isShare, share, tidy } from "./share/index.js";
+
 const SITE = "https://share.turbowarp.org";
 const ROUTE = /^\/share\/(?:projects\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/info)?|assets\/([0-9a-f]{64}))$/;
 const LIST = /^\/scratch\/(users\/[\w-]{1,30}|studios\/\d{1,12})$/;
@@ -140,6 +144,7 @@ async function page(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (isShare(pathname)) return share(request, env);
     if (pathname.startsWith("/scratch/")) {
       const [, path] = pathname.match(LIST) ?? [];
       if (!path) return fail(404);
@@ -170,4 +175,5 @@ export default {
       "Cache-Control": asset ? `public, max-age=${YEAR}, immutable` : `public, max-age=${HOUR}`,
     } });
   },
+  scheduled: (event, env) => tidy(env),
 };

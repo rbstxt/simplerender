@@ -6,6 +6,7 @@ import { Picker } from "./Picker.jsx";
 import { Player } from "./Player.jsx";
 import { Preferences } from "./Preferences.jsx";
 import { Settings } from "./Settings.jsx";
+import { linkOf, megabytes, shareJob, useAccount, useCopied } from "./share.js";
 import { Timeline } from "./Timeline.jsx";
 import { fixed, say, t } from "./i18n.js";
 import { readLinks } from "./links.js";
@@ -67,7 +68,20 @@ function Home({ settings, add }) {
 
 const same = (a, b) => a && b && Object.keys(a).every((k) => a[k] === b[k]);
 
-const megabytes = (bytes) => `${fixed(bytes / 1e6, bytes < 1e7 ? 1 : 0)}MB`;
+
+/** Shares the video that was drawn, for those who may. */
+function Share({ job }) {
+  const { allowed, shared } = useAccount(), [copied, copy] = useCopied();
+  const { percent, id, error } = shared[job.result.url] ?? {};
+  if (!allowed) return null;
+  if (id) return <button className="quiet" onClick={() => copy(linkOf(id))}><Icon name={copied ? "check" : "link"} />{t(copied ? "share.copied" : "share.copy")}</button>;
+  return (
+    <>
+      {error && <span className="advice" role="alert">{say(error)}</span>}
+      <button className="quiet" disabled={percent !== undefined} onClick={() => shareJob(job)}><Icon name="link" />{percent === undefined ? t("share.create") : t("share.sending", { percent })}</button>
+    </>
+  );
+}
 
 function JobBar({ job, offer }) {
   const busy = run.isBusy(job);
@@ -86,6 +100,7 @@ function JobBar({ job, offer }) {
               {next && <span className="advice">{t(used.engine === "ttw" ? "job.odd" : "job.unstable")}{" "}
                 <button className="link" {...keyed("otherEngine")} onClick={() => run.rerun(job.id, { engine: next })}>{t("job.redrawWith", { engine: run.ENGINES[next] })}</button> <Key>otherEngine</Key></span>}
               {changed && <button className={used ? "quiet" : "primary"} {...keyed("redraw")} onClick={() => run.rerun(job.id)}>{t(used ? "job.redraw" : "job.render")}<Key>redraw</Key></button>}
+              {used && <Share job={job} />}
               {used && <span className="save"><a className="primary button" {...keyed("save")} href={used.url} download={`${run.fileName(job)}.mp4`} onClick={() => run.saveByHand(job.id)}><Icon name="save" />{t("job.save", { size: megabytes(used.size) })}<Key>save</Key></a>
                 {offer && <span className="bubble" role="status">{t("save.offer")}<span><button className="quiet" onClick={() => run.answerOffer(false)}>{t("save.no")}</button><button className="primary" onClick={() => run.answerOffer(true)}>{t("save.yes")}</button></span></span>}
               </span>}

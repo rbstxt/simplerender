@@ -232,5 +232,22 @@
   "error.list": "Não foi possível carregar a lista. Verifique sua conexão.",
   "error.listStatus": "Não foi possível carregar a lista (HTTP {status}). Tente mais tarde.",
   "error.noUser": "Usuário “{id}” não encontrado.",
-  "error.noStudio": "Estúdio {id} não encontrado."
+  "error.noStudio": "Estúdio {id} não encontrado.",
+
+  "share.title": "Links compartilhados",
+  "share.login": "Entrar com Discord",
+  "share.limited": "Limitado a usuários selecionados",
+  "share.notAllowed": "Esta conta não pode compartilhar",
+  "share.logout": "Sair",
+  "share.create": "Compartilhar",
+  "share.sending": "Enviando… {percent}%",
+  "share.copy": "Copiar link",
+  "share.copied": "Copiado",
+  "share.remove": "Parar",
+  "share.mine": "Vídeos compartilhados",
+  "share.until": "Até {date}",
+  "share.failed": "Não foi possível compartilhar.",
+  "share.tooLarge": "Vídeos acima de {size} não podem ser compartilhados.",
+  "share.daily": "Limite de {n} vídeos compartilhados por dia.",
+  "share.full": "O espaço de compartilhamento está cheio."
 }

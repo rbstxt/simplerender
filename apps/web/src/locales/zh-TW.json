@@ -232,5 +232,22 @@
   "error.list": "無法載入清單。請確認網路連線。",
   "error.listStatus": "無法載入清單（HTTP {status}）。請稍後重試。",
   "error.noUser": "找不到使用者「{id}」。",
-  "error.noStudio": "找不到創作坊 {id}。"
+  "error.noStudio": "找不到創作坊 {id}。",
+
+  "share.title": "分享連結",
+  "share.login": "使用 Discord 登入",
+  "share.limited": "僅限指定使用者",
+  "share.notAllowed": "此帳號無法分享",
+  "share.logout": "登出",
+  "share.create": "分享",
+  "share.sending": "分享中… {percent}%",
+  "share.copy": "複製連結",
+  "share.copied": "已複製",
+  "share.remove": "停止分享",
+  "share.mine": "分享中的影片",
+  "share.until": "有效至 {date}",
+  "share.failed": "分享失敗。",
+  "share.tooLarge": "無法分享超過 {size} 的影片。",
+  "share.daily": "每天最多可分享 {n} 部影片。",
+  "share.full": "分享儲存空間已滿。"
 }

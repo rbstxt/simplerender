@@ -8,11 +8,14 @@
     "engines": "node scripts/engines.mjs",
     "dev": "npm run engines && vite",
     "build": "npm run engines && cf build",
+    "build:node": "npm run engines && vite build --mode node",
+    "start": "node --env-file-if-exists=.env node/server.js",
     "preview": "vite preview",
     "deploy": "npm run engines && cf deploy"
   },
   "dependencies": {
     "@simplerender/core": "1.0.0",
+    "aws4fetch": "^1.0.20",
     "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

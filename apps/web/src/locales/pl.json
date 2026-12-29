@@ -232,5 +232,22 @@
   "error.list": "Nie udało się wczytać listy. Sprawdź połączenie.",
   "error.listStatus": "Nie udało się wczytać listy (HTTP {status}). Spróbuj ponownie później.",
   "error.noUser": "Nie znaleziono użytkownika „{id}”.",
-  "error.noStudio": "Nie znaleziono studia {id}."
+  "error.noStudio": "Nie znaleziono studia {id}.",
+
+  "share.title": "Linki udostępniania",
+  "share.login": "Zaloguj przez Discord",
+  "share.limited": "Dostępne tylko dla wybranych użytkowników",
+  "share.notAllowed": "To konto nie może udostępniać",
+  "share.logout": "Wyloguj",
+  "share.create": "Udostępnij",
+  "share.sending": "Wysyłanie… {percent}%",
+  "share.copy": "Kopiuj link",
+  "share.copied": "Skopiowano",
+  "share.remove": "Zakończ",
+  "share.mine": "Udostępnione wideo",
+  "share.until": "Do {date}",
+  "share.failed": "Nie udało się udostępnić.",
+  "share.tooLarge": "Nie można udostępniać wideo większych niż {size}.",
+  "share.daily": "Możesz udostępnić maksymalnie {n} wideo dziennie.",
+  "share.full": "Miejsce na udostępniane wideo jest pełne."
 }

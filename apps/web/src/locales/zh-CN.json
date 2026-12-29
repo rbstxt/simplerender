@@ -232,5 +232,22 @@
   "error.list": "无法加载列表。请检查网络连接。",
   "error.listStatus": "无法加载列表（HTTP {status}）。请稍后重试。",
   "error.noUser": "找不到用户“{id}”。",
-  "error.noStudio": "找不到工作室 {id}。"
+  "error.noStudio": "找不到工作室 {id}。",
+
+  "share.title": "分享链接",
+  "share.login": "使用 Discord 登录",
+  "share.limited": "仅限指定用户使用",
+  "share.notAllowed": "此账号无法分享",
+  "share.logout": "退出登录",
+  "share.create": "分享",
+  "share.sending": "正在分享… {percent}%",
+  "share.copy": "复制链接",
+  "share.copied": "已复制",
+  "share.remove": "停止分享",
+  "share.mine": "已分享的视频",
+  "share.until": "有效期至 {date}",
+  "share.failed": "分享失败。",
+  "share.tooLarge": "无法分享超过 {size} 的视频。",
+  "share.daily": "每天最多可分享 {n} 个视频。",
+  "share.full": "分享存储空间已满。"
 }

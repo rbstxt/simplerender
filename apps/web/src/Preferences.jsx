@@ -8,6 +8,7 @@ import { closeSettings, getState, openSettings, saveSettings } from "./runner.js
 import { Select } from "./Select.jsx";
 import { findIn, searchEntries } from "./search.js";
 import { GROUPS } from "./shortcuts.js";
+import { Sharing } from "./Sharing.jsx";
 import { Shortcuts } from "./Shortcuts.jsx";
 
 const Switch = ({ label, on, onChange }) =>
@@ -43,7 +44,7 @@ const PAGES = [
       control: (p, label) => <Select label={label} value={p.language} onChange={(language) => setPrefs({ language })} options={[["system", t("settings.system")], ...Object.entries(LANGUAGES)]} /> },
     { id: "autoSave", title: "settings.autoSave", words: "auto download save",
       control: (p, label) => <Switch label={label} on={getState().settings.autoDownload} onChange={(autoDownload) => saveSettings({ autoDownload })} /> },
-  ] }] },
+  ] }, { Body: Sharing, rows: [{ id: "share", title: "share.title", words: "discord login account share link upload" }] }] },
   { id: "appearance", icon: "appearance", sections: [{ rows: [
     { id: "colors", title: "settings.colors", words: "theme color scheme light dark mode", options: ["settings.light", "settings.dark"],
       control: (p, label) => <Select label={label} value={p.colors} onChange={(colors) => setPrefs({ colors })} options={["system", "light", "dark"].map((k) => [k, t(`settings.${k}`)])} /> },
@@ -145,7 +146,7 @@ export function Preferences({ page: id }) {
       </div>
       <div className="page">
         {page.Body ? <page.Body title={t(`settings.${page.id}`)} prefs={prefs} /> : <h1>{t(`settings.${page.id}`)}</h1>}
-        {!page.Body && page.sections.map((s, i) => (
+        {!page.Body && page.sections.map((s, i) => s.Body ? <s.Body key={i} /> : (
           <section key={i}>
             {(s.name || s.title) && <h2>{s.name ?? t(s.title)}</h2>}
             <ul>{s.rows.map((row) => <li key={row.id} id={`setting-${row.id}`}><span>{titleOf(row)}</span>{row.control(prefs, titleOf(row))}</li>)}</ul>

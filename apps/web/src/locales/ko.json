@@ -232,5 +232,22 @@
   "error.list": "목록을 불러오지 못했습니다. 네트워크 상태를 확인하세요.",
   "error.listStatus": "목록을 불러오지 못했습니다 (HTTP {status}). 잠시 후 다시 시도하세요.",
   "error.noUser": "사용자 “{id}”: 찾을 수 없습니다.",
-  "error.noStudio": "스튜디오 {id}: 찾을 수 없습니다."
+  "error.noStudio": "스튜디오 {id}: 찾을 수 없습니다.",
+
+  "share.title": "공유 링크",
+  "share.login": "Discord로 로그인",
+  "share.limited": "허용된 사용자 전용",
+  "share.notAllowed": "이 계정으로는 공유할 수 없습니다",
+  "share.logout": "로그아웃",
+  "share.create": "공유",
+  "share.sending": "공유 중… {percent}%",
+  "share.copy": "링크 복사",
+  "share.copied": "복사됨",
+  "share.remove": "공유 중지",
+  "share.mine": "공유 중인 동영상",
+  "share.until": "{date}까지",
+  "share.failed": "공유하지 못했습니다.",
+  "share.tooLarge": "{size} 초과 동영상은 공유할 수 없습니다.",
+  "share.daily": "하루에 최대 {n}개까지 공유할 수 있습니다.",
+  "share.full": "공유 저장 공간이 가득 찼습니다."
 }

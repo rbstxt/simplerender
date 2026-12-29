@@ -232,5 +232,22 @@
   "error.list": "Liste yüklenemedi. Bağlantınızı kontrol edin.",
   "error.listStatus": "Liste yüklenemedi (HTTP {status}). Lütfen biraz sonra yeniden deneyin.",
   "error.noUser": "Kullanıcı bulunamadı: “{id}”.",
-  "error.noStudio": "Stüdyo bulunamadı: {id}."
+  "error.noStudio": "Stüdyo bulunamadı: {id}.",
+
+  "share.title": "Paylaşım bağlantıları",
+  "share.login": "Discord ile giriş yap",
+  "share.limited": "Seçili kullanıcılarla sınırlıdır",
+  "share.notAllowed": "Bu hesapla paylaşım yapılamıyor",
+  "share.logout": "Çıkış yap",
+  "share.create": "Paylaş",
+  "share.sending": "Paylaşılıyor… %{percent}",
+  "share.copy": "Bağlantıyı kopyala",
+  "share.copied": "Kopyalandı",
+  "share.remove": "Paylaşımı durdur",
+  "share.mine": "Paylaşılan videolar",
+  "share.until": "{date} tarihine kadar",
+  "share.failed": "Paylaşılamadı.",
+  "share.tooLarge": "{size} üzerindeki videolar paylaşılamıyor.",
+  "share.daily": "Günde en fazla {n} video paylaşılabilir.",
+  "share.full": "Paylaşım depolama alanı dolu."
 }
