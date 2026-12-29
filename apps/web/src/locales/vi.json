@@ -65,6 +65,7 @@
   "option.sounds": "Âm thanh",
   "option.crop": "Cắt khung",
   "option.svgUpscale": "Phóng nét SVG",
+  "option.keepGrays": "Giữ màu trắng trung tính",
   "option.zoom": "Thu phóng",
   "option.background": "Nền",
   "option.backgroundColor": "Màu nền",

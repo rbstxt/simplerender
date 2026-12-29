@@ -21,6 +21,7 @@ npm run deploy   # Cloudflareへ公開
 - 設定は `/settings`、その各ページは `/settings/appearance`、`/settings/shortcuts`、`/settings/about` で開けます。
 - FPSの標準は「自動」です。作品のTurboWarpの設定に60未満のフレームレートがあれば、それに合わせます。なければ60fpsで空回しして、タイマーを刻んでわざとfpsを落としている区間を探します（[pace.js](../../packages/core/src/pace.js)）。全体が24fpsの作品は、24fps（正確には23.976fps）の動画になります。60fpsの区間が混ざる作品は60fpsの動画になり、落としている区間は同じ絵を続けて見せます。
 - 拡大されたSVGコスチュームは、画面に映る部分だけを動画の解像度で描き直します（[svg-detail.js](../../packages/core/src/svg-detail.js)、3エンジン共通）。設定の「SVGアップスケール」で切れます。
+- Scratchの「色」の効果は、白、灰色、黒にもわずかに色を乗せます。標準ではこれを防ぎます（[color-effect.js](../../packages/core/src/color-effect.js)、3エンジン共通）。設定の「白の色かぶり補正」で切れます。
 - Placeholderは他のサイトからの読み込み（CORS）を許可していないので、作品の取得だけを [worker.js](worker.js) が中継します。中継するのは作品のデータと素材の取得だけです。1人あたり1分に作品60回、素材3000回までで、素材は1年、作品のデータは1時間、題名は5分キャッシュします。
 - ユーザーとスタジオの作品一覧も、同じ理由で中継します。このサイトの画面からだけ、1人あたり1分に60回までで、キャッシュは1分です。
 - エンジンの標準はTurboTurboWarpです。描画がおかしいときはFastWarp、それでも安定しないときはTurboWarpで描き直せます。描画に失敗したときは、この順に自動で切り替わります。

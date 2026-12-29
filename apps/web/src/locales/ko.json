@@ -65,6 +65,7 @@
   "option.sounds": "포함할 소리",
   "option.crop": "자르기",
   "option.svgUpscale": "SVG 업스케일",
+  "option.keepGrays": "흰색 중립 유지",
   "option.zoom": "확대",
   "option.background": "배경",
   "option.backgroundColor": "배경색",

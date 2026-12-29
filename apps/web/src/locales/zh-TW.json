@@ -65,6 +65,7 @@
   "option.sounds": "包含的音效",
   "option.crop": "裁切",
   "option.svgUpscale": "SVG 放大",
+  "option.keepGrays": "保持白色中性",
   "option.zoom": "縮放",
   "option.background": "背景",
   "option.backgroundColor": "背景顏色",

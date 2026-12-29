@@ -65,6 +65,7 @@
   "option.sounds": "Звуки",
   "option.crop": "Кадрирование",
   "option.svgUpscale": "Масштабирование SVG",
+  "option.keepGrays": "Сохранять белый нейтральным",
   "option.zoom": "Увеличение",
   "option.background": "Фон",
   "option.backgroundColor": "Цвет фона",

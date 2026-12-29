@@ -9,6 +9,8 @@
 
 `config.svgDetail` があれば、拡大されたSVGを細かく描き直します（計算は MIT の `packages/core/src/svg-detail.js`）。
 
+`config.isGray` があれば、「色」の効果が白や灰色に色を乗せないようにします。シェーダーは `packages/core/src/color-effect.js` が書き換えるので、アダプターはシェーダーを通らない計算だけを直します。
+
 コマンドでは `--fastwarp` か `--ttw` を指定したときだけ取得します。Web版はビルドするときに両方を取得します。
 
 | 名前 | 本体 | ライセンス |

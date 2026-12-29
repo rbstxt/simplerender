@@ -596,6 +596,11 @@
           fromMs: () => config.startMs - 250,
         }) });
       }
+      if (config.keepGrays) {
+        const { isGray, keepGrays } = await import("/__scratch/color-effect.js");
+        keepGrays();
+        config.isGray = isGray;
+      }
       const { projectTime } = await import("/__scratch/clock.js");
       if (config.engine) {
         const {load} = await import("/__engine/adapter.js");

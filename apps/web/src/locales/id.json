@@ -65,6 +65,7 @@
   "option.sounds": "Suara",
   "option.crop": "Pemotongan",
   "option.svgUpscale": "Upscale SVG",
+  "option.keepGrays": "Jaga putih tetap netral",
   "option.zoom": "Zoom",
   "option.background": "Latar belakang",
   "option.backgroundColor": "Warna latar belakang",

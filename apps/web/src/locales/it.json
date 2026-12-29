@@ -65,6 +65,7 @@
   "option.sounds": "Audio incluso",
   "option.crop": "Ritaglio",
   "option.svgUpscale": "Upscaling SVG",
+  "option.keepGrays": "Mantieni bianchi neutri",
   "option.zoom": "Zoom",
   "option.background": "Sfondo",
   "option.backgroundColor": "Colore sfondo",

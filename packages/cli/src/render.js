@@ -48,6 +48,7 @@ function parseArgs(argv) {
     workers: 0,
     maxTex: 6144,
     svgUpscale: true,
+    keepGrays: true,
     crf: 18,
     maxrate: null,
     sequential: true,
@@ -103,6 +104,7 @@ function parseArgs(argv) {
     else if (a === "--workers") opts.workers = Number(next());
     else if (a === "--max-tex") opts.maxTex = Number(next());
     else if (a === "--no-svg-upscale") opts.svgUpscale = false;
+    else if (a === "--tint-grays") opts.keepGrays = false;
     else if (a === "--crf") opts.crf = Number(next());
     else if (a === "--maxrate") opts.maxrate = Number(next());
     else if (a === "--fast-seek") opts.sequential = false;
@@ -227,6 +229,7 @@ async function startServer({ patchedSb3Path, days2000Offset, engine, engineDir, 
     ["/__scratch/intro.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/intro.js"))) }],
     ["/__scratch/sound.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/sound.js"))) }],
     ["/__scratch/svg-detail.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/svg-detail.js"))) }],
+    ["/__scratch/color-effect.js", { type: "text/javascript; charset=utf-8", body: fs.readFileSync(new URL(import.meta.resolve("@simplerender/core/color-effect.js"))) }],
     ["/__scratch/project.sb3", { type: "application/octet-stream", body: fs.readFileSync(patchedSb3Path) }],
   ]);
 
@@ -446,7 +449,7 @@ export async function renderScratchProject(opts) {
     // Another engine may wipe the pen some steps apart from the one that was watched.
     const penFrom = Math.max(0, resumeDrawingStep - 5) * 1000 / opts.fps;
     const renderInit = { ...baseInit, startMs, resumeDrawingStep, penFrom, engine: opts.engine,
-      outWidth, outHeight, renderWidth, renderHeight, fit: fitMode, svgUpscale: opts.svgUpscale, readsColors: meta.features.readsColors,
+      outWidth, outHeight, renderWidth, renderHeight, fit: fitMode, svgUpscale: opts.svgUpscale, keepGrays: opts.keepGrays, readsColors: meta.features.readsColors,
       twconfig: meta.twconfig, days2000Offset: opts.days2000Offset };
     if (opts.engine) console.error(`[simplerender] rendering with ${opts.engine}`);
 

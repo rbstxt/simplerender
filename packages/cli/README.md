@@ -40,6 +40,7 @@ simplerender 1285592106 --scout               # 本編の判定結果だけ表�
 | `--bg <original\|green\|#hex>` | `original` | ステージの背景色を差し替える |
 | `--sound <name>` / `--start <sec>` / `--duration <sec>` | 自動判定 | 音、開始位置、長さを手動で決める |
 | `--no-svg-upscale` | オン | 拡大されたSVGコスチュームを、映る大きさで描き直す機能を切る |
+| `--tint-grays` | オフ | 「色」の効果をかけた白、灰色、黒に、Scratchと同じように色を乗せる |
 | `--sounds <auto\|effects\|song\|range\|all>` | `auto` | 動画に入れる音。`effects` は選んだ曲と、本編で鳴る効果音、`song` は選んだ曲だけ、`range` は大部分が範囲に入る音、`all` は範囲で鳴る音すべて。`auto` は `effects` と同じで、開始位置か長さを決めたときは `range` |
 | `--from-start` | オフ | 緑の旗から前置きごと書き出す |
 | `--days2000-offset <days>` | `9496.25` | 「2000年からの日数」の開始値（既定は 2025-12-31 06:00 UTC） |

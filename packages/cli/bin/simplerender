@@ -44,6 +44,7 @@ Options:
   --fast-seek                  Skip sequential VM stepping between shards (faster, stateless only)
   --no-engine-patch            Disable auto Q_okoko_E 100Hz clock fix
   --no-svg-upscale             Do not redraw enlarged SVG costumes at the size they appear
+  --tint-grays                 Let the color effect tint white, gray and black, as Scratch does
   --crf <n>                    Video quality CRF/CQ (default: 18)
   --maxrate <kbps>             Max video bitrate in kbps
   --scout                      Print the detected main intro as JSON, without rendering
@@ -145,7 +146,7 @@ while [ $# -gt 0 ]; do
     --blur-amount|--zsmb-amount|--blur-sensitivity|--zsmb-sensitivity|--blur-quality|--zsmb-quality|\
     --sound|--sounds|--audio-sound|--start|--duration|--days2000-offset|--seed|--crf|--maxrate|--scout-horizon|--max-tex|--video-codec)
       RENDER_ARGS+=("$1" "$2"); shift 2 ;;
-    --from-start|--fast-seek|--sequential|--no-engine-patch|--no-svg-upscale|--allow-software-gpu)
+    --from-start|--fast-seek|--sequential|--no-engine-patch|--no-svg-upscale|--tint-grays|--allow-software-gpu)
       RENDER_ARGS+=("$1"); shift ;;
     -*)
       echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;

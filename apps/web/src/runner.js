@@ -20,7 +20,7 @@ const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "error.encoder" } };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoDownload: false };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, keepGrays: true, autoDownload: false };
 const saved = () => {
   try {
     const settings = JSON.parse(localStorage.getItem("settings"));
@@ -216,7 +216,7 @@ async function runJob(id, signal) {
       return layout;
     };
     const draw = (layout, frameSignal, rest) => runFrame({
-      ...base, config: { ...config, ...layout, penFrom: Infinity }, type: "render", ahead: true, blur: settings.blur, svgUpscale: settings.svgUpscale, readsColors,
+      ...base, config: { ...config, ...layout, penFrom: Infinity }, type: "render", ahead: true, blur: settings.blur, svgUpscale: settings.svgUpscale, keepGrays: settings.keepGrays, readsColors,
       soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
     }, ({ done, total, fps: speed, seconds, software, lostSounds }) => {
       if (lostSounds) update(id, { notice: [...missing, { key: "notice.lostSounds", values: { n: lostSounds } }] });

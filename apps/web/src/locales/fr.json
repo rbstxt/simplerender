@@ -65,6 +65,7 @@
   "option.sounds": "Audio inclus",
   "option.crop": "Recadrage",
   "option.svgUpscale": "Mise à l'échelle SVG",
+  "option.keepGrays": "Garder les blancs neutres",
   "option.zoom": "Zoom",
   "option.background": "Arrière-plan",
   "option.backgroundColor": "Couleur d'arrière-plan",

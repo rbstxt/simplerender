@@ -7,6 +7,7 @@ import { LOSS, createBudget } from "./quality.js";
 import { SKIP_SPRITE_RE, soundKind } from "@simplerender/core/intro.js";
 import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
+import { isGray, keepGrays } from "@simplerender/core/color-effect.js";
 import { createSvgDetail, matrixOf, uploadTexture } from "@simplerender/core/svg-detail.js";
 import { FINER, createPace, mix, seenEnough } from "@simplerender/core/pace.js";
 import { DEFAULT_DAYS2000_OFFSET, projectTime } from "@simplerender/core/clock.js";
@@ -72,6 +73,10 @@ async function openEngine(job, onSound, onPenClear) {
       // What is drawn long before the video is almost always wiped before it starts.
       fromMs: () => job.start * 1000 - 250,
     }) });
+  }
+  if (job.keepGrays) {
+    keepGrays();
+    config.isGray = isGray;
   }
   const { fps } = config;
   engineBase = `/engines/${job.engine}`;

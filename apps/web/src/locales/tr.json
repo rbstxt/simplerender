@@ -65,6 +65,7 @@
   "option.sounds": "Sesler",
   "option.crop": "Kırpma",
   "option.svgUpscale": "SVG yükseltme",
+  "option.keepGrays": "Beyazları nötr tut",
   "option.zoom": "Yakınlaştırma",
   "option.background": "Arka plan",
   "option.backgroundColor": "Arka plan rengi",

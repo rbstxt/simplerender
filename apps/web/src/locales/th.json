@@ -65,6 +65,7 @@
   "option.sounds": "เสียงที่รวม",
   "option.crop": "การครอบตัด",
   "option.svgUpscale": "ขยายภาพ SVG",
+  "option.keepGrays": "คงสีขาวให้เป็นกลาง",
   "option.zoom": "ซูม",
   "option.background": "พื้นหลัง",
   "option.backgroundColor": "สีพื้นหลัง",

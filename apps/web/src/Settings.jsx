@@ -32,7 +32,7 @@ const named = (group, keys) => keys.map((key) => [key, t(`${group}.${key}`)]);
 export function Settings({ value, rate, onChange }) {
   const fixed = Object.hasOwn(BACKGROUNDS, value.background);
   const id = `more${useId()}`;
-  const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
+  const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale", "keepGrays"].some((key) => value[key] !== run.DEFAULTS[key]);
   return (
     <>
       <Option name="option.quality" hotkey="quality" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
@@ -47,6 +47,8 @@ export function Settings({ value, rate, onChange }) {
         <Option named name="option.sounds" value={value.sounds} onChange={(sounds) => onChange({ sounds })} options={named("sounds", run.SOUNDS)} />
         <Option named name="option.crop" value={value.crop} onChange={(crop) => onChange({ crop })} options={named("crop", run.CROPS)} />
         <Option named name="option.svgUpscale" value={value.svgUpscale ? "on" : "off"} onChange={(v) => onChange({ svgUpscale: v === "on" })}
+          options={named("option", ["on", "off"])} />
+        <Option named name="option.keepGrays" value={value.keepGrays ? "on" : "off"} onChange={(v) => onChange({ keepGrays: v === "on" })}
           options={named("option", ["on", "off"])} />
         <Zoom value={value.zoom} onChange={(zoom) => onChange({ zoom })} />
         <Option named name="option.background" value={fixed ? value.background : "custom"} options={Object.entries(BACKGROUNDS).map(([key, name]) => [key, t(`background.${name}`)])}

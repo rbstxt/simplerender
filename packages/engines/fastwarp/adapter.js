@@ -55,6 +55,28 @@ class LoggedAudio extends HostAudio {
   stopAll() { this.onSound?.({stop: true}); super.stopAll(); }
 }
 
+// The engine works out what the color effect makes of a costume of one color by itself, and tints grays.
+// Its shader, which does not here, draws them when it is not told their color.
+function hideGrays(costumes, isGray) {
+  for (const make of ["_addBitmap", "_svgCostume"]) {
+    const original = costumes[make];
+    const watch = (costume) => {
+      let cover = costume.cover;
+      return Object.defineProperty(costume, "cover", {
+        get: () => cover,
+        set(value) {
+          if (value?.color && isGray(value.color)) value.color = null;
+          cover = value;
+        },
+      });
+    };
+    costumes[make] = function (...args) {
+      const made = original.apply(this, args);
+      return made instanceof Promise ? made.then(watch) : watch(made);
+    };
+  }
+}
+
 // Draws the visible part of an enlarged SVG costume finely, in place of the costume's own texture.
 function sharpen(renderer, svgDetail, uploadTexture) {
   const {gl} = renderer;
@@ -138,6 +160,7 @@ export async function load(config, time) {
       costume.source.svgText = text;
       return costume;
     };
+    if (config.isGray) hideGrays(this.costumes, config.isGray);
   };
   const blob = await (await fetch(config.projectUrl || "/__scratch/project.sb3")).blob();
   const {runtime, info, missing} = await loadSB3File(blob, {

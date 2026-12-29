@@ -65,6 +65,7 @@
   "option.sounds": "Ton",
   "option.crop": "Zuschnitt",
   "option.svgUpscale": "SVG-Hochskalierung",
+  "option.keepGrays": "Weißtöne neutral halten",
   "option.zoom": "Zoom",
   "option.background": "Hintergrund",
   "option.backgroundColor": "Hintergrundfarbe",

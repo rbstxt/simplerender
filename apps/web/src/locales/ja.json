@@ -65,6 +65,7 @@
   "option.sounds": "入れる音",
   "option.crop": "切り抜き",
   "option.svgUpscale": "SVGアップスケール",
+  "option.keepGrays": "白の色かぶり補正",
   "option.zoom": "拡大",
   "option.background": "背景",
   "option.backgroundColor": "背景色",
