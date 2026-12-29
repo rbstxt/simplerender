@@ -35,7 +35,8 @@ export function Settings({ value, onChange }) {
   return (
     <>
       <Option name="option.quality" hotkey="quality" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
-      <Option name="option.fps" hotkey="fps" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) })} options={Object.entries(run.RATES)} />
+      <Option name="option.fps" hotkey="fps" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) || fps })}
+        options={[["auto", `${t("option.fps")} ${t("sounds.auto")}`], ...Object.entries(run.RATES)]} />
       <Option name="option.blur" hotkey="blur" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
         options={named("blur", [0, 0.25, 0.5, 1])} />
       <button type="button" className="quiet more" {...keyed("more")} popoverTarget={id} data-changed={changed}

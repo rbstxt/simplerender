@@ -1,7 +1,8 @@
 /** The job list and the loop that works through it, one render at a time. */
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { hasBars } from "@simplerender/core/bars.js";
-import { outputLayout } from "@simplerender/core/project.js";
+import { askedRate, planShots } from "@simplerender/core/pace.js";
+import { outputLayout, readTwConfig } from "@simplerender/core/project.js";
 import { soundMode } from "@simplerender/core/sound.js";
 import { t } from "./i18n.js";
 import { UserError, describeProject, downloadProject, isShare, openProject, prepareProject } from "./project.js";
@@ -10,6 +11,7 @@ import { UserError, describeProject, downloadProject, isShare, openProject, prep
 export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp: "TurboWarp" };
 export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).indexOf(engine) + 1];
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
+/** Besides "auto", the project's own. */
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
 export const CROPS = ["auto", "crop", "contain", "native"];
 export const SOUNDS = ["auto", "effects", "song", "range", "all"];
@@ -17,12 +19,22 @@ const KEEP = 4; // projects whose files stay in memory
 const SILENT_MS = 45000; // longer than any engine lets one step take
 const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "error.encoder" } };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: 60, blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoDownload: false };
-const saved = () => { try { return JSON.parse(localStorage.getItem("settings")); } catch { return null; } };
+export const DEFAULTS = { engine: "ttw", height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, autoDownload: false };
+const saved = () => {
+  try {
+    const settings = JSON.parse(localStorage.getItem("settings"));
+    if (settings?.fps === 60 && !localStorage.getItem("autoRate")) { // 60 was the default
+      settings.fps = DEFAULTS.fps;
+      localStorage.setItem("settings", JSON.stringify(settings));
+    }
+    return settings;
+  } catch { return null; }
+};
 /** Users and studios whose projects are looked through: {id, lists, title, n, more, cover}, the newest first. */
 const savedExplorers = () => { try { return JSON.parse(localStorage.getItem("explorers")) ?? []; } catch { return []; } };
 /** `selected`: the id of a job or an explorer. `page`: the settings page shown instead of a project, if any. `offer`: whether to ask about saving automatically. */
 let state = { jobs: [], explorers: savedExplorers(), selected: null, page: null, offer: false, settings: { ...DEFAULTS, ...saved() } };
+localStorage.setItem("autoRate", "known");
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getState = () => state;
@@ -189,12 +201,13 @@ async function runJob(id, signal) {
   }
   signal.throwIfAborted();
   const { settings } = find(id);
-  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps: settings.fps, ...find(id).source.options });
-  const { fps } = settings;
+  const auto = settings.fps === "auto", asked = auto && askedRate(readTwConfig(source.project));
+  const fps = auto ? asked || 60 : settings.fps, pace = auto && !asked;
+  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps, ...find(id).source.options });
   const config = { ...stage, runtimeOptions: stage.twconfig.runtimeOptions, fps, username: find(id).source.options?.username, strict: true, targetNames: sounds.map((t) => t.name) };
 
   const attempt = async (engine) => {
-    const base = { engine, sb3, sounds, config };
+    const base = { engine, sb3, sounds, config, pace };
     const layoutFor = (bars) => {
       const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop, bars });
       // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
@@ -212,7 +225,7 @@ async function runJob(id, signal) {
     }, frameSignal, rest);
 
     let layout = layoutFor(), ahead = null;
-    const scoutKey = `${engine}@${fps}`; // how a project plays can depend on both
+    const scoutKey = `${engine}@${fps}${pace ? " with pace" : ""}`; // how a project plays can depend on both
     if (find(id).scoutedWith !== scoutKey) {
       update(id, { status: "scouting", progress: 0, activeEngine: engine });
       // Loading takes long: the engine that draws loads meanwhile, and is told what to draw afterwards.
@@ -243,9 +256,12 @@ async function runJob(id, signal) {
     layout = wanted;
     // What the pen draws before it is wiped for the last time before the video is never seen.
     const firstMs = Math.round(plan.startSec * fps) * 1000 / fps;
-    const penFrom = readsPixels ? 0 : scout.penClears.findLast((ms) => ms <= firstMs + 1e-6) ?? 0;
+    // A project that does not draw on every step may wipe it a little earlier or later than when it was looked at.
+    const margin = scout.pace?.parts.some((p) => p.fps) ? 130 : 0;
+    const penFrom = readsPixels ? 0 : Math.max(0, (scout.penClears.findLast((ms) => ms <= firstMs - margin + 1e-6) ?? 0) - margin);
     update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine });
-    const rest = { penFrom, start: plan.startSec, duration: plan.durationSec,
+    const start = Math.round(plan.startSec * fps) / fps;
+    const rest = { penFrom, start, ...planShots(scout.pace, { start, duration: plan.durationSec, fps }),
       soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound, songs: plan.songs } };
     ahead?.start(rest);
     const result = await (ahead ? ahead.result : draw(layout, signal, Promise.resolve(rest)));

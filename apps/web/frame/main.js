@@ -7,6 +7,7 @@ import { SKIP_SPRITE_RE, soundKind } from "@simplerender/core/intro.js";
 import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
 import { createSvgDetail, matrixOf, uploadTexture } from "@simplerender/core/svg-detail.js";
+import { FINER, createPace, mix, seenEnough } from "@simplerender/core/pace.js";
 import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
 import { decode } from "./audio.js";
 import { createPostProcessor } from "./zsmb.js";
@@ -62,6 +63,7 @@ async function openEngine(job, onSound, onPenClear) {
     projectUrl: URL.createObjectURL(new Blob([job.sb3])),
     onSound: (e) => onSound(e, ms),
     onPenClear: () => onPenClear?.(ms),
+    ...(job.pace && { mix }),
   };
   if (job.svgUpscale) {
     Object.assign(config, { matrixOf, uploadTexture, svgDetail: createSvgDetail({
@@ -77,30 +79,57 @@ async function openEngine(job, onSound, onPenClear) {
     : await import(/* @vite-ignore */ new URL(`${engineBase}/adapter.js`, location.href).href);
   const { player, webglRenderer } = await load(config, () => ms);
   const gl = player.canvas.getContext("webgl2");
-  let next = 0, last = performance.now();
+  let next = 0, last = performance.now(), picture;
+  const run = async (now) => {
+    ms = now;
+    await player.step();
+    if (player.error) throw player.error;
+  };
+  const stepTo = async (step) => {
+    if (next === 0) player.greenFlag();
+    while (next <= step) {
+      await run(next++ * 1000 / fps);
+      // Steps that are not captured still draw the pen. Without waits those commands pile up in
+      // the GPU, which can freeze the whole browser, and the page hears nothing.
+      if (performance.now() - last > 100) {
+        if (job.type === "scout" || next <= step) {
+          await gpuIdle(gl);
+          job.progress({ seconds: ms / 1000 });
+          await breathe();
+        }
+        last = performance.now();
+      }
+    }
+  };
   return {
     canvas: player.canvas,
     webglRenderer,
     time: () => ms,
     /** For an engine that was loaded before it was known what to draw. */
     set penFrom(value) { config.penFrom = value; },
-    async stepTo(step) {
-      if (next === 0) player.greenFlag();
-      while (next <= step) {
-        ms = next++ * 1000 / fps;
-        await player.step();
-        if (player.error) throw player.error;
-        // Steps that are not captured still draw the pen. Without waits those commands pile up in
-        // the GPU, which can freeze the whole browser, and the page hears nothing.
-        if (performance.now() - last > 100) {
-          if (job.type === "scout" || next <= step) {
-            await gpuIdle(gl);
-            job.progress({ seconds: ms / 1000 });
-            await breathe();
-          }
-          last = performance.now();
-        }
-      }
+    stepTo,
+    /** For a shot of planShots. */
+    async show({ at, alone }) {
+      if (!alone) return stepTo(Math.round(at * fps));
+      next = Math.floor(at * fps + 1e-6) + 1;
+      await run(at * 1000);
+    },
+    /** Whether the stage changed since it was last asked. */
+    changed() {
+      const before = picture;
+      picture = player.picture();
+      return picture !== before;
+    },
+    /** Goes on from `step` in smaller steps. Returns after which of them the stage changed, and the step it ends at. */
+    async lookCloser(step) {
+      const marks = [];
+      let n = 0;
+      do {
+        await run((step + ++n / FINER) * 1000 / fps);
+        if (this.changed()) marks.push(n);
+      } while (!seenEnough(marks, n, fps));
+      next = step + n / FINER + 1;
+      return { marks, to: next - 1 };
     },
     draw: () => player.draw(),
     showPen: (on) => job.config.skipPen && player.showPen(on),
@@ -118,11 +147,17 @@ async function scout(job) {
   const { fps } = job.config;
   const started = performance.now();
   const lookout = createLookout(engine, { fps, width: job.config.stageWidth, height: job.config.stageHeight });
+  const pace = job.pace ? createPace(fps) : null;
   let step = 0;
   for (; step <= SCOUT_SECONDS * fps; step++) {
     lookout.before(step);
     await engine.stepTo(step);
     lookout.after(step);
+    if (pace?.step(step, engine.changed())) {
+      const { marks, to } = await engine.lookCloser(step);
+      pace.looked(step, to, marks);
+      step = to;
+    }
     const wallMs = performance.now() - started;
     if (wallMs > SCOUT_WALL_MS) break;
     if (step % 16) continue;
@@ -133,11 +168,11 @@ async function scout(job) {
     if (music.length && wallMs > SCOUT_FOUND_WALL_MS) break;
     if (music.length && engine.time() / 1000 > SILENT_END_SECONDS + Math.max(...events.map((e) => (e.stop ? 0 : e.tMs / 1000 + e.durSec)))) break;
   }
-  return { events, penClears, looks: lookout.looks, simulatedSec: step / fps, wallMs: performance.now() - started };
+  return { events, penClears, looks: lookout.looks, pace: pace?.result(step), simulatedSec: step / fps, wallMs: performance.now() - started };
 }
 
 async function openOutput(canvas, job) {
-  const { fps, outWidth, outHeight } = job.config;
+  const { fps, config: { outWidth, outHeight } } = job;
   const quality = new Quality({ bitrate: Math.round(outWidth * outHeight * fps * 0.16), bitrateMode: "variable" });
   const video = { quality, width: outWidth, height: outHeight, hardwareAcceleration: "prefer-hardware" };
   if (!await canEncodeVideo("avc", video)) delete video.hardwareAcceleration;
@@ -161,7 +196,7 @@ async function openOutput(canvas, job) {
 }
 
 async function render(job) {
-  const { fps, outWidth, outHeight } = job.config;
+  const { outWidth, outHeight } = job.config;
   const canvas = document.getElementById("out");
   canvas.width = outWidth;
   canvas.height = outHeight;
@@ -176,30 +211,37 @@ async function render(job) {
     engine.penFrom = job.penFrom;
   }
   const { output, picture, sound } = await openOutput(canvas, job);
-  const first = Math.round(job.start * fps);
-  const total = Math.max(1, Math.ceil(job.duration * fps - 1e-9));
+  const { fps, shots } = job; // from planShots
+  const total = shots.reduce((n, s) => n + s.hold, 0);
 
-  let captured = -1;
-  const capture = async (frame) => {
-    if (frame <= captured) return;
-    await engine.stepTo(first + frame);
-    engine.draw(); // same task as the copy: the canvas does not keep its picture after that
-    post.capture(engine.canvas, frame);
-    captured = frame;
+  const holds = []; // for how many frames each picture is shown
+  let next = 0;
+  /** Goes on to the next picture, if there is one. A frame can take its motion from it. */
+  const capture = async () => {
+    while (next < shots.length) {
+      const { hold, loose } = shots[next];
+      await engine.show(shots[next++]);
+      if (loose && !engine.changed() && holds.at(-1) < loose) { holds[holds.length - 1] += hold; continue; }
+      engine.draw(); // same task as the copy: the canvas does not keep its picture after that
+      post.capture(engine.canvas, holds.length);
+      holds.push(hold);
+      return true;
+    }
+    return false;
   };
   const started = performance.now();
-  let told = 0, drawing; // when the first frame was there
-  for (let i = 0; i < total; i++) {
-    await capture(i);
-    drawing ??= performance.now();
-    const last = i + 1 === total;
-    if (job.blur && !last) await capture(i + 1); // a frame can take its motion from the next one
-    post.draw(i, last);
-    await picture.add(i / fps, 1 / fps); // waits while the encoder is full
+  await capture();
+  const drawing = performance.now();
+  for (let i = 0, done = 0, told = 0; i < holds.length; i++) {
+    const last = !await capture();
+    for (let n = 0; n < holds[i]; n++) {
+      post.draw(i, last); // again for each frame: the canvas does not keep its picture
+      await picture.add(done++ / fps, 1 / fps); // waits while the encoder is full
+    }
     const now = performance.now();
     if (now - told > 50 || last) {
       told = now;
-      job.progress({ done: i + 1, total, fps: (i + 1) / (now - drawing) * 1000 });
+      job.progress({ done, total, fps: done / (now - drawing) * 1000 });
       await breathe();
     }
   }
@@ -208,7 +250,7 @@ async function render(job) {
     const fileOf = ({ target, sound: at }) => job.sounds[target]?.sounds[at];
     let lost = 0;
     await sound.add(await mixSounds(heard, {
-      start: first / fps, duration: total / fps, mode: job.soundMode,
+      start: shots[0].at, duration: total / fps, mode: job.soundMode,
       kindOf: (voice) => soundKind(job.song, job.sounds[voice.target]?.name, fileOf(voice)?.name),
       load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file)),
       onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
@@ -217,7 +259,7 @@ async function render(job) {
   }
   await output.finalize();
   const seconds = (performance.now() - started) / 1000;
-  return { buffer: output.target.buffer, frames: total, seconds, fps: total / seconds, gpu: engine.webglRenderer };
+  return { buffer: output.target.buffer, frames: total, rate: fps, seconds, fps: total / seconds, gpu: engine.webglRenderer };
 }
 
 window.addEventListener("message", async ({ data, ports: [port], source }) => {

@@ -21,7 +21,7 @@ simplerender https://scratch.mit.edu/projects/1285592106/
 | --- | --- | --- |
 | [`apps/web`](apps/web) | Web版（React、WebGPU、WebCodecs） | MIT |
 | [`packages/cli`](packages/cli) | `simplerender` コマンド（Chromium、FFmpeg） | MIT |
-| [`packages/core`](packages/core) | 両方で使う処理。本編の判定、画角の計算、作品の時計 | MIT |
+| [`packages/core`](packages/core) | 両方で使う処理。本編とfpsの判定、画角の計算、作品の時計 | MIT |
 | [`packages/engines`](packages/engines) | FastWarp、TurboTurboWarpとの接続部分 | **GPL-3.0** |
 
 ## 開発

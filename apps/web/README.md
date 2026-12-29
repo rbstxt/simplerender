@@ -21,6 +21,7 @@ npm run deploy   # Cloudflareへ公開
 - `https://render.1zworks.com/作品の番号` を開くと、その作品の画面が出ます。リンクを開いただけでは作品を実行せず、再生ボタンを押すと始まります。リンクを貼ると、作品のタイトル、説明、サムネイルがプレビューに出ます（Placeholderの作品にサムネイルはありません）。
 - 入力欄はShift+Enterで改行でき、複数の作品をまとめて追加できます。`scratch.mit.edu/users/…` と `scratch.mit.edu/studios/…` のリンクか、`@ユーザー名` を入れると、作品の一覧から選べます。
 - 設定は `/settings`、その各ページは `/settings/appearance`、`/settings/shortcuts`、`/settings/about` で開けます。
+- FPSの標準は「自動」です。作品のTurboWarpの設定に60未満のフレームレートがあれば、それに合わせます。なければ60fpsで空回しして、タイマーを刻んでわざとfpsを落としている区間を探します（[pace.js](../../packages/core/src/pace.js)）。全体が24fpsの作品は、24fps（正確には23.976fps）の動画になります。60fpsの区間が混ざる作品は60fpsの動画になり、落としている区間は同じ絵を続けて見せます。
 - 拡大されたSVGコスチュームは、画面に映る部分だけを動画の解像度で描き直します（[svg-detail.js](../../packages/core/src/svg-detail.js)、3エンジン共通）。設定の「SVGアップスケール」で切れます。
 - Placeholderは他のサイトからの読み込み（CORS）を許可していないので、作品の取得だけを [worker.js](worker.js) が中継します。中継するのは作品のデータと素材の取得だけです。1人あたり1分に作品60回、素材3000回までで、素材は1年、作品のデータは1時間、題名は5分キャッシュします。
 - ユーザーとスタジオの作品一覧も、同じ理由で中継します。このサイトの画面からだけ、1人あたり1分に60回までで、キャッシュは1分です。
@@ -37,7 +38,7 @@ npm run deploy   # Cloudflareへ公開
 | `project_url` | sb3かproject.jsonのURL。相手のサイトがCORSを許可している必要があります |
 | `project_title` | `project_url` の作品の題名 |
 | `token` | 作品のトークン（`/123?token=…`、`/#123?token=…`） |
-| `fps`、`60fps` | 24、30、60、120のどれか。ほかの値は使いません |
+| `fps`、`60fps` | 24、30、60、120のどれか。ほかの値は使わず、設定のFPSで描きます |
 | `size` | ステージの大きさ（`640x360`） |
 | `username` | ユーザー名ブロックの値 |
 | `clones`、`offscreen`、`limitless` | クローンの上限、画面外への移動、その他の制限の解除 |

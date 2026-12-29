@@ -176,10 +176,13 @@ export async function load(config, time) {
   // `skipPen`: finding the main intro needs no picture, unless scripts look at its pixels.
   // `penFrom`: nor does what is drawn before the pen is wiped for the last time before the video.
   let skipping = config.skipPen || config.penFrom > 0;
+  let pen = 0, sprites = 0;
   if (skipping || config.onPenClear) {
-    const {flushPen} = renderer;
+    const {flushPen} = renderer, LINE = 10, STAMP = 16; // web/render/index.js: _consumePen
     renderer.flushPen = function (memory, commands) {
-      if (this._memoryViews(memory).i32[(commands >>> 2) + 9]) config.onPenClear?.();
+      const {i32, u32} = this._memoryViews(memory), at = commands >>> 2;
+      if (i32[at + 9]) { config.onPenClear?.(); pen = 0; }
+      if (config.mix) for (const [list, size] of [[at, LINE], [at + 3, STAMP]]) pen = config.mix(pen, i32, u32[list] >>> 2, (u32[list] >>> 2) + u32[list + 1] * size);
       return skipping || flushPen.call(this, memory, commands);
     };
   }
@@ -188,6 +191,11 @@ export async function load(config, time) {
   const player = {
     canvas, runtime, error: null,
     greenFlag() { runtime.greenFlag(); },
+    // With `mix`: a number that changes when the stage does, found without drawing.
+    picture() {
+      if (!renderer._unchanged(renderer._memoryViews(runtime.memory), runtime.targetPointersBackToFront())) sprites++;
+      return `${pen} ${sprites}`;
+    },
     // With `skipPen`, for a look at the stage.
     showPen(on) { skipping = !on; if (on) renderer.penLost = true; },
     step() {

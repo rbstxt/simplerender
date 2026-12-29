@@ -198,20 +198,37 @@ function sharpen(renderer, forgetPen, {svgDetail, matrixOf, uploadTexture}) {
  * `config.skipPen`: draws nothing with the pen: finding the main intro needs no picture, unless scripts look at its pixels.
  * `config.penFrom`: draws nothing before this time, when the pen was wiped for the last time before the video.
  * `config.onPenClear` is told whenever it is wiped.
+ * `config.mix`: with it, player.picture() is a number that changes when the stage does, found without drawing.
  */
 function skipPen(player, config, time, forgetPen) {
   const {renderer} = player, {penLines, penStamps, penClear, penAgain, penSettle} = renderer;
-  let skipping = config.skipPen || config.penFrom > 0;
+  const LINE = 8, STAMP = 24, ITEM = 20; // web/render.js
+  let skipping = config.skipPen || config.penFrom > 0, words = new Int32Array(0), pen = 0;
+  const note = (f, from, count) => {
+    if (words.buffer !== f.buffer) words = new Int32Array(f.buffer);
+    return config.mix(pen, words, from, from + count);
+  };
   Object.assign(renderer, {
-    penLines(...args) { if (!skipping) penLines.apply(this, args); },
-    penStamps(...args) { if (!skipping) penStamps.apply(this, args); },
+    penLines(f, ptr, n) {
+      if (config.mix) pen = note(f, ptr >>> 2, n * LINE);
+      if (!skipping) penLines.call(this, f, ptr, n);
+    },
+    penStamps(f, i, n) {
+      if (config.mix) pen = note(f, i, n * STAMP);
+      if (!skipping) penStamps.call(this, f, i, n);
+    },
     penSettle() { if (!skipping) penSettle.call(this); },
     penAgain(times) { return skipping ? 1 : penAgain.call(this, times); },
     penClear() {
       config.onPenClear?.();
+      pen = 0;
       if (!skipping) penClear.call(this);
     },
   });
+  player.picture = () => {
+    const list = player.rt.draw_list();
+    return note(player.core.f32, list >>> 2, player.rt.draw_count() * ITEM);
+  };
   // For a look at the stage: from the next time the pen is wiped, or from now on.
   if (config.skipPen) player.showPen = on => { if (on) forgetPen(); skipping = !on; };
   if (!skipping || config.skipPen) return;

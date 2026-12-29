@@ -19,7 +19,7 @@ function statusText(job) {
     case "loading": return t("status.loading", { percent: percent(job) });
     case "scouting": return job.progress ? t("status.scouting", { seconds: Math.round(job.progress) }) : t("status.opening");
     case "rendering": return job.before ? t("status.before", { seconds: Math.round(job.before), total: Math.round(job.plan.startSec) }) : t("status.rendering", { percent: percent(job) });
-    case "done": return `${run.SIZES[job.result.height] ?? job.result.height} ${job.result.settings.fps}fps`;
+    case "done": return `${run.SIZES[job.result.height] ?? job.result.height} ${Math.round(job.result.rate)}fps`;
     default: return t(`status.${job.status}`);
   }
 }
@@ -99,7 +99,7 @@ function Stage({ job }) {
   if (!job) return null;
   if (job.status === "rendering") return <progress value={job.progress} aria-label={t("job.progress")} />;
   if (job.status === "done") {
-    return <Player key={job.result.url} src={job.result.url} fps={job.result.settings.fps} frames={job.result.frames} name={run.fileName(job)} />;
+    return <Player key={job.result.url} src={job.result.url} fps={job.result.rate} frames={job.result.frames} name={run.fileName(job)} />;
   }
   if (job.status === "ready") {
     return (

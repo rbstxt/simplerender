@@ -22,7 +22,7 @@ function plays({ events, simulatedSec }) {
 export function Timeline({ job, disabled }) {
   const track = useRef();
   const { scout, plan, settings } = job;
-  const { fps } = settings;
+  const fps = Number(settings.fps) || job.result?.rate || 60;
   const sounds = plays(scout);
   const lanes = [...new Set(sounds.map((s) => `${s.sprite}\0${s.sound}`))];
   const from = plan.startSec, to = plan.startSec + plan.durationSec;
