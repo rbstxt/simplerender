@@ -47,7 +47,7 @@ WebGPUを使うので、localhost以外ではHTTPSが必要です。nginxやCadd
 ### Cloudflare
 
 1. [cloudflare.config.ts](cloudflare.config.ts) の `name` と `domains` を書き換えます。共有リンクが要らなければ、`DB` から `ADMIN_TOKEN` までの行と `triggers` を消して `npm run deploy` すれば終わりです。
-2. 共有リンクを使うなら、`npx cf d1 create --name simplerender` と `npx cf r2 buckets create --name simplerender-videos` を実行し、`npx cf d1 migrations apply データベースのID` を `apps/web` で実行します。
+2. 共有リンクを使うなら、`npx cf d1 create --name simplerender` と `npx cf r2 buckets create --name simplerender-videos` を実行し、`npx cf d1 migrations apply データベースのID` を `apps/web` で実行します（更新で `migrations/` が増えたときも）。
 3. `.env.example` の最初の4つを書いたファイルを用意し、`npm run deploy -w apps/web -- --secrets-file ファイル` で公開します。
 
 ### 共有リンク
@@ -62,6 +62,7 @@ Discordでログインした、許可されたユーザーだけが動画をア�
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -X DELETE https://example.com/api/members/ID                      # 削除
   ```
 - 標準では30日で消え、1本200MB、1人1日20本、全体で50GBまでです。`SHARE_` で始まる変数で変えられます。
+- リンク先のページは、アプリと同じプレイヤーです。再生回数は動画ごとに、同じ人（IPアドレスとブラウザの組）なら1日1回だけ数えます。IPアドレスは残さず、当日分のハッシュだけを持ちます。Discordの中での再生は、Discordが動画の写しを配るので数えられません。
 - Cloudflareに置くときの1本の上限は、分割して送るのでリクエストの上限（100MB）に縛られません。
 
 ### 差し替えられる部分

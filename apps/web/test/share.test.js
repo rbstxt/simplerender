@@ -14,7 +14,8 @@ import { watchPage } from "../share/page.js";
 const SECRET = "test", HOUR = 3600, SITE = "https://render.example";
 const later = () => Math.floor(Date.now() / 1000) + HOUR;
 const folder = (t) => { const path = mkdtempSync(join(tmpdir(), "share-")); t.after(() => rmSync(path, { recursive: true, force: true })); return path; };
-const base = { DISCORD_CLIENT_ID: "1", DISCORD_CLIENT_SECRET: "x", SESSION_SECRET: SECRET, ADMIN_TOKEN: "admin" };
+const ASSETS = { fetch: async () => new Response("<head><title>SimpleRender</title></head>") };
+const base = { ASSETS, DISCORD_CLIENT_ID: "1", DISCORD_CLIENT_SECRET: "x", SESSION_SECRET: SECRET, ADMIN_TOKEN: "admin" };
 /** A file that begins as an MP4 does. */
 const film = (size) => { const bytes = new Uint8Array(size).map((_, i) => i % 251); bytes.set(new TextEncoder().encode("ftypisom"), 4); return bytes; };
 const JPEG = new Uint8Array([255, 216, 255, 224, 1, 2]);
@@ -69,6 +70,11 @@ test("only people on the list share, and only the owner deletes", async (t) => {
   assert.match(await (await ask(null, "GET", `/v/${id}`)).text(), new RegExp(`property="og:video" content="${SITE}/v/${id}.mp4"`));
 
   assert.equal((await ask(two, "DELETE", `/api/videos/${id}`)).status, 404);
+  const play = (agent) => ask(null, "POST", `/v/${id}/play`, undefined, { "CF-Connecting-IP": "1.2.3.4", "User-Agent": agent });
+  for (const [agent, plays] of [["a", 1], ["a", 1], ["b", 2]]) assert.deepEqual(await (await play(agent)).json(), { plays });
+  assert.equal((await (await ask(one, "GET", "/api/videos")).json())[0].plays, 2);
+  assert.equal((await ask(null, "POST", `/v/${id}/play`, undefined, { Origin: "https://elsewhere.example" })).status, 403);
+
   const { members, videos } = await (await ask("admin", "GET", "/api/members")).json();
   assert.deepEqual([videos, members.find((m) => m.id === one).videos, members.find((m) => m.id === two).videos], [1, 1, 0]);
   await ask("admin", "DELETE", `/api/members/${one}`);
@@ -102,8 +108,8 @@ test("without its settings there is no such feature", async () => {
 });
 
 test("the page behind a link cannot be broken by a title", () => {
-  const page = watchPage({ id: "a", title: `"><script>`, author: "", project: null, width: 1920, height: 1080 }, SITE);
-  assert.ok(!page.includes("<script"));
+  const page = watchPage("<title>x</title></head>", { id: "a", title: `"></script><script>`, author: "", project: null, width: 1920, height: 1080 }, SITE);
+  assert.ok(page.match(/<\/?script/g).length === 2);
   assert.match(page, /og:image:width" content="1280"/);
 });
 

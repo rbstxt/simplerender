@@ -118,13 +118,13 @@ const REASONS = {
 
 /** @returns {Promise<string>} the link. A failure is shown at the job too. */
 export async function shareJob({ title, author, source, result }) {
-  const { url, width, height } = result;
+  const { url, width, height, rate, frames } = result;
   const show = (value) => set({ shared: { ...state.shared, [url]: value } });
   show({ percent: 0 });
   let id;
   try {
     const video = await (await fetch(url)).blob(), picture = await pictureOf(url);
-    const begun = await send("videos", "POST", { title, author, project: source.pid && `/${source.pid}`, width, height, size: video.size });
+    const begun = await send("videos", "POST", { title, author, project: source.pid && `/${source.pid}`, width, height, fps: rate, frames, size: video.size });
     id = begun.id;
     await again(() => ask(`videos/${id}/picture`, { method: "PUT", body: picture }));
     const count = Math.ceil(video.size / begun.part), parts = [];

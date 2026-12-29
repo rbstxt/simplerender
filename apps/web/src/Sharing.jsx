@@ -6,11 +6,11 @@ import { linkOf, login, logout, refresh, unshare, useAccount, useCopied } from "
 
 const dateOf = (seconds) => new Date(seconds * 1000).toLocaleDateString(language(), { month: "short", day: "numeric" });
 
-function Video({ id, title, expires }) {
+function Video({ id, title, expires, plays }) {
   const [copied, copy] = useCopied();
   return (
     <li>
-      <span className="shared"><a href={linkOf(id)} target="_blank" rel="noreferrer">{title}</a><small>{t("share.until", { date: dateOf(expires) })}</small></span>
+      <span className="shared"><a href={linkOf(id)} target="_blank" rel="noreferrer">{title}</a><small><span>{t("picker.views", { n: plays })}</span><span>{t("share.until", { date: dateOf(expires) })}</span></small></span>
       <span className="acts">
         <button type="button" className="quiet" onClick={() => copy(linkOf(id))}><Icon name={copied ? "check" : "link"} />{t(copied ? "share.copied" : "share.copy")}</button>
         <button type="button" className="quiet" aria-label={t("share.remove")} title={t("share.remove")} onClick={() => unshare(id)}><Icon name="trash" /></button>

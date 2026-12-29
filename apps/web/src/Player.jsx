@@ -13,7 +13,8 @@ const clock = (s) => {
 };
 const loadVolume = () => { try { return { volume: 1, muted: false, ...JSON.parse(localStorage.getItem("volume")) }; } catch { return { volume: 1, muted: false }; } };
 
-export function Player({ src, fps, frames, name }) {
+/** `groups`: whose keys the list of shortcuts shows. */
+export function Player({ src, poster, fps, frames, name, groups = ["player", "app"], onPlay }) {
   const duration = frames / fps;
   const box = useRef(), video = useRef(), bar = useRef(), time = useRef(), tip = useRef(), help = useRef();
   const wanted = useRef(null); // where to go once the seek under way is done
@@ -138,8 +139,8 @@ export function Player({ src, fps, frames, name }) {
 
   return (
     <div className="player" ref={box} data-playing={playing} onPointerMove={wake}>
-      <video ref={video} src={src} loop playsInline onClick={toggle} onDoubleClick={fullscreen}
-        onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); paint(); }} onSeeked={seeked} onTimeUpdate={paint} />
+      <video ref={video} src={src} poster={poster} loop playsInline onClick={toggle} onDoubleClick={fullscreen}
+        onPlay={() => { setPlaying(true); onPlay?.(); }} onPause={() => { setPlaying(false); paint(); }} onSeeked={seeked} onTimeUpdate={paint} />
       <div className="controls">
         {button(playing ? "pause" : "play", hint(playing ? "player.pause" : "player.play", "play"), toggle)}
         {button("previous", hint("player.previous", "frameBack"), () => step(-1), { className: "quiet square wide" })}
@@ -162,7 +163,7 @@ export function Player({ src, fps, frames, name }) {
         {button("keys", hint("player.keys", "help"), undefined, { className: "quiet square wide keys", popoverTarget: "player-keys" })}
         {button(full ? "shrink" : "expand", hint(full ? "player.exitFullscreen" : "player.fullscreen", "fullscreen"), fullscreen)}
       </div>
-      <KeyList id="player-keys" ref={help} groups={["player", "app"]} />
+      <KeyList id="player-keys" ref={help} groups={groups} />
     </div>
   );
 }

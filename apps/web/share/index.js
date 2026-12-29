@@ -6,6 +6,7 @@
  *   /api/videos...                              what they shared: list, upload in parts, delete
  *   /api/members...                             the list of people, for whoever has ADMIN_TOKEN
  *   /v/ID, /v/ID.mp4, /v/ID.jpg                 the page behind a link, the video and a picture of it
+ *   /v/ID/play                                  counts that somebody plays it, once a day for each visitor
  *
  * It needs nothing of Cloudflare: `env` has the settings in .env.example, and
  *   DB      a database with the interface of D1, for people and videos (../node/sqlite.js is another)
@@ -14,12 +15,13 @@
 import { signInAt, whoIs } from "./discord.js";
 import { r2, s3 } from "./files.js";
 import { watchPage } from "./page.js";
+import { visitor } from "./visitor.js";
 
 const DAY = 86400;
 export const PART = 5 * 1024 * 1024; // the least S3 and R2 take, except for the last part
 const PICTURE_MOST = 2e6;
 const SESSION = "session", SESSION_DAYS = 30, STATE = "login";
-const VIDEO = /^\/v\/([A-Za-z0-9]{12})(\.mp4|\.jpg)?$/;
+const VIDEO = /^\/v\/([A-Za-z0-9]{12})(\.mp4|\.jpg|\/play)?$/;
 
 const SAFE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 const json = (value, status = 200, headers) => Response.json(value, { status, headers: { ...SAFE, ...headers } });
@@ -135,25 +137,27 @@ const remove = async (env, { id, upload }) => {
 /** Deletes what is over: videos whose time is up, and uploads that nobody finished. To be called every hour or so. */
 export async function tidy(env) {
   if (!env.DB) return;
+  await env.DB.prepare("DELETE FROM plays WHERE day < ?").bind(Math.floor(now() / DAY)).run();
   const { results } = await env.DB.prepare("SELECT id, upload FROM videos WHERE expires < ? OR (upload IS NOT NULL AND created < ?) LIMIT 10").bind(now(), now() - 7200).all();
   for (const video of results) await remove(env, video);
 }
 
-const listed = ({ id, title, created, expires, size }) => ({ id, title, created, expires, size });
+const listed = ({ id, title, created, expires, size, plays }) => ({ id, title, created, expires, size, plays });
 
 async function begin(request, env, user) {
   const asked = await body(request), limits = limitsOf(env), files = filesOf(env);
   const size = within(asked.size, 1, Infinity), width = within(asked.width, 16, 8192), height = within(asked.height, 16, 8192);
+  const fps = within(asked.fps, 1, 1000), frames = within(asked.frames, 1, 1e7);
   if (!Number.isInteger(size) || !width || !height) return fail(400, "bad");
   if (size > limits.bytes) return fail(413, "large", limits.bytes);
   await tidy(env);
   const id = randomId(12), key = `v/${id}.mp4`, upload = await files.begin(key, "video/mp4"), at = now();
   const project = /^\/[\w-]{1,40}$/.test(asked.project ?? "") ? asked.project : null;
   // One statement, so that uploads at the same time cannot pass the limits together.
-  const made = await env.DB.prepare(`INSERT INTO videos (id, owner, title, author, project, width, height, size, upload, created, expires)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+  const made = await env.DB.prepare(`INSERT INTO videos (id, owner, title, author, project, width, height, fps, frames, size, upload, created, expires)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE (SELECT COUNT(*) FROM videos WHERE owner = ? AND created > ?) < ? AND (SELECT COALESCE(SUM(size), 0) FROM videos) + ? <= ?`)
-    .bind(id, user.id, short(asked.title, 100) || "SimpleRender", short(asked.author, 40), project, width, height, size, upload, at, at + limits.days * DAY,
+    .bind(id, user.id, short(asked.title, 100) || "SimpleRender", short(asked.author, 40), project, width, height, fps, frames, size, upload, at, at + limits.days * DAY,
       user.id, at - DAY, limits.aDay, size, limits.total).run();
   if (made.meta.changes) return json({ id, part: PART }, 201);
   await files.abort(key, upload).catch(() => {});
@@ -256,15 +260,33 @@ async function file(request, env, key, id) {
   return new Response(found.body, { status: found.status, headers });
 }
 
+/** Plays inside Discord are not seen here: it keeps a copy of the video. */
+async function play(request, env, url, id) {
+  if (request.method !== "POST") return fail(405);
+  if (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin) return fail(403);
+  const who = visitor(request);
+  if (env.PROJECT_LIMIT && !(await env.PROJECT_LIMIT.limit({ key: `play ${who}` })).success) return fail(429);
+  const video = await env.DB.prepare("SELECT plays FROM videos WHERE id = ? AND upload IS NULL AND expires > ?").bind(id, now()).first();
+  if (!video) return fail(404);
+  const day = Math.floor(now() / DAY), about = [id, day, who, request.headers.get("User-Agent")].join("\n");
+  const hash = base64(await crypto.subtle.sign("HMAC", await signer(env.SESSION_SECRET), text.encode(about)));
+  const { meta } = await env.DB.prepare("INSERT INTO plays (id, day) VALUES (?, ?) ON CONFLICT (id) DO NOTHING").bind(hash, day).run();
+  if (!meta.changes) return json({ plays: video.plays });
+  await env.DB.prepare("UPDATE videos SET plays = plays + 1 WHERE id = ?").bind(id).run();
+  return json({ plays: video.plays + 1 });
+}
+
 async function watch(request, env, url) {
   const [, id, kind] = url.pathname.match(VIDEO) ?? [];
   if (!id) return fail(404);
+  if (kind === "/play") return play(request, env, url, id);
   if (kind) return file(request, env, `v/${id}${kind}`, id);
   const video = await env.DB.prepare("SELECT * FROM videos WHERE id = ? AND upload IS NULL AND expires > ?").bind(id, now()).first();
   if (!video) return new Response("404", { status: 404, headers: SAFE });
-  return new Response(watchPage(video, url.origin), { headers: {
-    ...SAFE, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60", "X-Robots-Tag": "noindex",
-    "Content-Security-Policy": "default-src 'none'; media-src 'self'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  const html = await (await env.ASSETS.fetch(new URL("/watch", url.origin))).text();
+  return new Response(watchPage(html, video, url.origin), { headers: {
+    ...SAFE, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate", "X-Robots-Tag": "noindex",
+    "Content-Security-Policy": "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   } });
 }
 

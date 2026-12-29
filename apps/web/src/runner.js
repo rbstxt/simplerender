@@ -1,4 +1,5 @@
 /** The job list and the loop that works through it, one render at a time. */
+import { fileName } from "./names.js";
 import { pickMainIntro } from "@simplerender/core/intro.js";
 import { hasBars } from "@simplerender/core/bars.js";
 import { askedRate, planShots } from "@simplerender/core/pace.js";
@@ -66,8 +67,8 @@ export function saveSettings(patch) {
 
 export const isBusy = (job) => ["queued", "loading", "scouting", "rendering"].includes(job.status);
 /** Whether removing it, or closing the page, loses work. */
+export { fileName };
 export const isUnsaved = (job) => isBusy(job) || Boolean(job.result && !job.saved);
-export const fileName = (job) => job.title.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "intro";
 
 const downloads = new Map(); // job id -> {promise, controller}
 let current = null; // {id, abort}

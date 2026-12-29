@@ -17,6 +17,7 @@
  * Links to finished videos are in share/.
  */
 import { isShare, share, tidy } from "./share/index.js";
+import { visitor } from "./share/visitor.js";
 
 const SITE = "https://share.turbowarp.org";
 const ROUTE = /^\/share\/(?:projects\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\/info)?|assets\/([0-9a-f]{64}))$/;
@@ -51,12 +52,6 @@ const ask = (url, seconds, signal) => fetch(url, {
   cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": seconds, "300-599": -1 } },
 });
 const fail = (status, headers) => new Response(null, { status, headers: { ...HEADERS, ...headers } });
-
-/** One visitor. An IPv6 home has a whole /64 of addresses. */
-const visitor = (request) => {
-  const ip = request.headers.get("CF-Connecting-IP") ?? "";
-  return ip.includes(":") ? ip.split(":", 4).join(":") : ip;
-};
 
 /** Lists change at any time, so they are only kept long enough for reloading and paging. */
 async function list(request, env, path) {
