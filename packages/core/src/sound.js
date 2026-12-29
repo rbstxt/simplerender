@@ -49,7 +49,7 @@ export function belongsTo(sound, start, end) {
 
 /** `auto` is the song the range was made from with its effects, until somebody sets the range by hand (`plan.ranged`). */
 export function soundMode(setting, plan) {
-  if (!plan.sound && setting !== "all") return "range";
+  if (plan.sound == null && setting !== "all") return "range";
   return setting === "auto" ? (plan.ranged ? "range" : "effects") : setting;
 }
 

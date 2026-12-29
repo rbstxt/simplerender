@@ -138,8 +138,8 @@ export function changeJob(id, patch) {
   const job = find(id);
   update(id, { settings: { ...job.settings, ...patch } });
 }
-export const changePlan = (id, patch) => update(id, { plan: { ...find(id).plan, ...patch }, planEdited: true });
-export const resetPlan = (id) => update(id, { plan: find(id).autoPlan, planEdited: false });
+export const changePlan = (id, patch) => update(id, { plan: { ...find(id).plan, ...patch }, planEdited: true, rate: null });
+export const resetPlan = (id) => update(id, { plan: find(id).autoPlan, planEdited: false, rate: null });
 
 export function rerun(id, patch) {
   const job = find(id);
@@ -263,6 +263,7 @@ async function runJob(id, signal) {
     const start = Math.round(plan.startSec * fps) / fps;
     const rest = { penFrom, start, ...planShots(scout.pace, { start, duration: plan.durationSec, fps }),
       soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound, songs: plan.songs } };
+    update(id, { rate: rest.fps });
     ahead?.start(rest);
     const result = await (ahead ? ahead.result : draw(layout, signal, Promise.resolve(rest)));
     const { buffer, ...stats } = result;

@@ -27,6 +27,19 @@ test("bars are told from intros that use the whole stage", () => {
   assert.equal(hasBars(seen(black), 10, 20), null);
 });
 
+test("bars can be a little thinner than those of 16:9", () => {
+  const stage = (bar) => { // 480x360, 45 rows would be exact
+    const look = createLook(480, 360);
+    return [0, 1, 2, 3].map((n) => {
+      const pixels = new Uint8ClampedArray(480 * 360 * 4);
+      for (let y = bar; y < 360 - bar; y++) for (let x = 0; x < 480; x++) if ((x + n * 9) % 40 < 20) pixels.fill(255, (y * 480 + x) * 4, (y * 480 + x) * 4 + 4);
+      return { tMs: n * 500, ...look(pixels) };
+    });
+  };
+  assert.equal(hasBars(stage(38), 0, 2), true);
+  assert.equal(hasBars(stage(20), 0, 2), false);
+});
+
 test("only a stage with bars, or one nobody looked at, is cut to 16:9", () => {
   const size = (stage, options) => { const l = outputLayout(stage, { width: 1920, height: 1080, ...options }); return [l.outWidth, l.outHeight, l.renderWidth, l.renderHeight]; };
   const old = { stageWidth: 480, stageHeight: 360 }, wide = { stageWidth: 480, stageHeight: 270 };

@@ -47,7 +47,7 @@ function partsAround(chosen, groups, loopMs) {
  */
 export function pickMainIntro(scoutResult, meta, opts) {
   const events = scoutResult.events || [];
-  const plays = events.filter((e) => !e.stop && e.sound);
+  const plays = events.filter((e) => !e.stop && e.sound != null); // a name can be empty
 
   // Explicit --sound override
   if (opts.sound) {
@@ -102,7 +102,7 @@ export function pickMainIntro(scoutResult, meta, opts) {
   const groups = new Map();
   for (let i = 0; i < events.length; i++) {
     const ev = events[i];
-    if (ev.stop || !ev.sound || ev.durSec < 2.0) continue;
+    if (ev.stop || ev.sound == null || ev.durSec < 2.0) continue;
     const key = `${ev.sprite}\0${ev.sound}`;
     // Compute effective played duration until next stopAllSounds or same-sound replay
     let cutMs = ev.tMs + ev.durSec * 1000;

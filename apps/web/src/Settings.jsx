@@ -28,7 +28,8 @@ function Zoom({ value, onChange }) {
 const BACKGROUNDS = { original: "original", "#00ff00": "green", "#0000ff": "blue", custom: "custom" };
 const named = (group, keys) => keys.map((key) => [key, t(`${group}.${key}`)]);
 
-export function Settings({ value, onChange }) {
+/** `rate`: what "auto" turned out to be, once that is known. */
+export function Settings({ value, rate, onChange }) {
   const fixed = Object.hasOwn(BACKGROUNDS, value.background);
   const id = `more${useId()}`;
   const changed = ["engine", "sounds", "crop", "zoom", "background", "svgUpscale"].some((key) => value[key] !== run.DEFAULTS[key]);
@@ -36,7 +37,7 @@ export function Settings({ value, onChange }) {
     <>
       <Option name="option.quality" hotkey="quality" value={value.height} onChange={(h) => onChange({ height: Number(h) })} options={Object.entries(run.SIZES)} />
       <Option name="option.fps" hotkey="fps" value={value.fps} onChange={(fps) => onChange({ fps: Number(fps) || fps })}
-        options={[["auto", `${t("option.fps")} ${t("sounds.auto")}`], ...Object.entries(run.RATES)]} />
+        options={[["auto", rate ? `${t("sounds.auto")} ${Math.round(rate)}fps` : `${t("option.fps")} ${t("sounds.auto")}`], ...Object.entries(run.RATES)]} />
       <Option name="option.blur" hotkey="blur" value={value.blur} onChange={(b) => onChange({ blur: Number(b) })}
         options={named("blur", [0, 0.25, 0.5, 1])} />
       <button type="button" className="quiet more" {...keyed("more")} popoverTarget={id} data-changed={changed}

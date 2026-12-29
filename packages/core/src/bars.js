@@ -13,7 +13,7 @@ export const barRows = (width, height) => Math.max(0, Math.floor((height - width
  * changed since the last one there. A title card often fills that area with a picture that stands still.
  */
 export function createLook(width, height) {
-  const rows = barRows(width, height), edge = Math.min(3, rows >> 2); // edges are rarely exact
+  const rows = barRows(width, height), edge = Math.ceil(rows / 4); // bars are often a little thinner
   const points = [];
   for (let y = 0; y < rows - edge; y++) for (const row of [y, height - 1 - y]) for (let x = 2; x < width - 2; x += 2) points.push((row * width + x) * 4);
   let last = null;

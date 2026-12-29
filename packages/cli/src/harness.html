@@ -812,7 +812,7 @@
             const counts = new Map();
             let doneEarly = false;
             for (const ev of gSoundLog) {
-              if (ev.stop || !ev.sound || ev.durSec < 2.0 || skipSpriteRe.test(ev.sprite)) continue;
+              if (ev.stop || ev.sound == null || ev.durSec < 2.0 || skipSpriteRe.test(ev.sprite)) continue;
               const key = ev.sprite + "\0" + ev.sound;
               const c = (counts.get(key) || 0) + 1;
               counts.set(key, c);

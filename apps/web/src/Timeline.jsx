@@ -65,8 +65,8 @@ export function Timeline({ job, disabled }) {
           <button key={`${s.tMs}${s.sprite}${s.sound}`} className="sound" disabled={disabled}
             data-used={used(s)}
             style={{ left: x(s.start), width: x(s.shown - s.start), "--lane": lanes.indexOf(`${s.sprite}\0${s.sound}`) }}
-            title={t("timeline.use", { sound: s.sound, sprite: s.sprite })} onClick={() => choose(s)}>
-            <span>{s.sound}</span>
+            title={t("timeline.use", { sound: s.sound || "–", sprite: s.sprite })} onClick={() => choose(s)}>
+            <span>{s.sound || s.sprite}</span>
           </button>
         ))}
         <div className="outside" style={{ left: 0, width: x(from) }} />

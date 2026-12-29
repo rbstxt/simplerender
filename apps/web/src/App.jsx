@@ -78,7 +78,7 @@ function JobBar({ job, offer }) {
     <section className="composer" aria-label={t("job.settings")}>
       {job.scout && <Timeline job={job} disabled={busy} />}
       <div className="bar">
-        <fieldset disabled={busy}><Settings value={job.settings} onChange={(s) => run.changeJob(job.id, s)} /></fieldset>
+        <fieldset disabled={busy}><Settings value={job.settings} rate={job.rate} onChange={(s) => run.changeJob(job.id, s)} /></fieldset>
         <span className="space" />
         {busy
           ? <button className="quiet" {...keyed("cancel")} onClick={() => run.cancel(job.id)}>{t("job.cancel")}<Key>cancel</Key></button>

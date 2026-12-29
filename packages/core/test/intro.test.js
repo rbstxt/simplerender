@@ -63,3 +63,9 @@ test("a track of effects beside the song is not a part", () => {
   assert.deepEqual([p.startSec, p.sound, p.durationSec], [1, "Song", 8.84]);
   assert.equal(soundKind(p, "Intro", "Slice SFX"), "own");
 });
+
+test("a song without a name is still the song", () => {
+  const p = plan([play("Intro", 0, 23.5, "")]);
+  assert.equal(p.sound, "");
+  assert.equal(p.durationSec, 23.5);
+});
