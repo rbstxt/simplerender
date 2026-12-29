@@ -12,7 +12,7 @@
   "summary.rendering": "Rendering with {engine} at {fps} fps",
   "summary.done": "Rendered {frames} frames in {seconds}s with {engine} ({fps} fps)",
 
-  "home.input": "Project, user, or studio URL, or @username",
+  "home.input": "Project, user, or studio URL, or username",
   "home.choose": "Choose projects",
   "home.render": "Render video",
   "home.openFile": "Open sb3",

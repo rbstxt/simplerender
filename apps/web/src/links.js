@@ -1,7 +1,7 @@
 /** Reads links: to projects, with the parameters TurboWarp has, and to the pages of users and studios on Scratch. */
 const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const END = "[^\\s<>\"'、。」）]*";
-const NUMBER = /(?<![\w/.#=&?%-])(?<number>\d{4,})(?![\w.-])/.source;
+const NUMBER = /(?<![\w/.#=&?%@＠-])(?<number>\d{4,})(?![\w.-])/.source;
 const HERE = globalThis.location?.host.replace(/[.\[\]]/g, "\\$&") ?? "render\\.1zworks\\.com"; // wherever this runs
 const LINK = new RegExp([
   `(?:https?://)?share\\.turbowarp\\.org/(?:api/)?projects/(?<share>${UUID})`,
@@ -14,6 +14,9 @@ const LINK = new RegExp([
 
 /** A line of nothing but @names. In a sentence they are rather credits. */
 const NAMES = /^\s*(?:[@＠][\w-]+[\s,、]*)+$/;
+
+/** A line that is one word: what the input takes for the number of a project, or else for the name of a user. */
+const WORD = /^\s*(?:(?<number>\d+)|(?<user>[\w-]{1,30}))\s*$/;
 
 const amount = (text, max) => { const n = Number(text); return text && n >= 0 ? Math.min(n, max) : undefined; };
 
@@ -82,15 +85,18 @@ export function projectAt(address) {
 
 /**
  * Finds every project, user and studio in pasted text: links, bare numbers of projects, or @names of users.
+ * With `typed`, a line may also be just the name of a user. Text pasted elsewhere on the page is not
+ * read this way, as any word would do. A line of digits is always a project: @123 is the user.
  * `unread`: the first line that looks like a link but is none of these, counted from 1.
  */
-export function readLinks(text) {
+export function readLinks(text, { typed = false } = {}) {
   const projects = new Map(), lists = new Map();
   let unread = null;
   text.split("\n").forEach((line, i) => {
     let found = NAMES.test(line);
     if (found) for (const [id] of line.matchAll(/[\w-]+/g)) lists.set(`users/${id.toLowerCase()}`, { kind: "users", id });
-    for (const { groups } of line.matchAll(LINK)) {
+    const word = typed && WORD.exec(line);
+    for (const { groups } of word ? [word] : line.matchAll(LINK)) {
       const { share, scratch, user, studio, player, number } = groups, pid = share ?? scratch ?? number;
       const list = user ? { kind: "users", id: user } : studio ? { kind: "studios", id: studio } : player && URL.canParse(player.replace(/^(?!https?:)/, "https://")) ? listAt(player) : null;
       const project = list ? null : player ? projectAt(player) : { address: `/${pid}`, pid, options: {} };

@@ -12,7 +12,7 @@
   "summary.rendering": "Renderowanie: {engine}, {fps} fps",
   "summary.done": "Wyrenderowano {frames} klatek w {engine} w {seconds} s ({fps} fps)",
 
-  "home.input": "Link do projektu, użytkownika lub studia albo @nazwa",
+  "home.input": "Link do projektu, użytkownika lub studia albo nazwa użytkownika",
   "home.choose": "Wybierz projekty",
   "home.render": "Utwórz wideo",
   "home.openFile": "Otwórz sb3",

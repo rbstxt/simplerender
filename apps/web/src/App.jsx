@@ -35,12 +35,12 @@ function Home({ settings, add }) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState(null);
   const picker = useRef();
-  const { projects, lists } = readLinks(text);
+  const { projects, lists } = readLinks(text, { typed: true });
   const lines = text.split("\n").length;
   const submit = () => {
-    const { unread } = readLinks(text);
+    const { unread } = readLinks(text, { typed: true });
     if (unread) setProblem(lines > 1 ? { key: "home.unreadLine", values: { line: unread } } : { key: "home.unread" });
-    else if (!add(text)) setProblem({ key: "home.empty" });
+    else if (!add(text, { typed: true })) setProblem({ key: "home.empty" });
   };
   return (
     <div className="home">
@@ -166,8 +166,8 @@ export function App() {
   const List = layout === "tabs" ? Tabs : Sidebar;
   const [dropping, setDropping] = useState(false);
   /** Starts the projects that text links to, and lets the visitor choose from users and studios. */
-  const add = (text) => {
-    const found = readLinks(text);
+  const add = (text, options) => {
+    const found = readLinks(text, options);
     run.addProjects(found.projects);
     if (found.lists.length) run.explore(found.lists);
     return found.projects.length + found.lists.length > 0;

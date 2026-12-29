@@ -12,7 +12,7 @@
   "summary.rendering": "Рендеринг у {engine}, {fps} fps",
   "summary.done": "Відрендерено {frames} кадрів у {engine} за {seconds} с ({fps} fps)",
 
-  "home.input": "URL проєкту, користувача, студії або @ім’я",
+  "home.input": "URL проєкту, користувача, студії або ім’я користувача",
   "home.choose": "Вибрати проєкти",
   "home.render": "Створити відео",
   "home.openFile": "Відкрити sb3",

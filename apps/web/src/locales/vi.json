@@ -12,7 +12,7 @@
   "summary.rendering": "Đang kết xuất bằng {engine}, {fps} fps",
   "summary.done": "Đã kết xuất {frames} khung hình trong {seconds} giây bằng {engine} ({fps} fps)",
 
-  "home.input": "URL dự án, người dùng, studio hoặc @tênngườidùng",
+  "home.input": "URL dự án, người dùng, studio hoặc tên người dùng",
   "home.choose": "Chọn dự án",
   "home.render": "Tạo video",
   "home.openFile": "Mở sb3",

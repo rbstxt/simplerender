@@ -17,7 +17,7 @@ npm run deploy   # Cloudflareへ公開
 
 - WebGPUとH.264のハードウェアエンコードを使います。ビットレートではなく劣化の量をそろえて書き出すので（[quality.js](frame/quality.js)）、単純な絵ほど小さくなります。固定品質に対応しないエンコーダーでは可変ビットレートになります。
 - `https://render.1zworks.com/作品の番号` を開くと、その作品の画面が出ます。リンクを開いただけでは作品を実行せず、再生ボタンを押すと始まります。リンクを貼ると、作品のタイトル、説明、サムネイルがプレビューに出ます（Placeholderの作品にサムネイルはありません）。
-- 入力欄はShift+Enterで改行でき、複数の作品をまとめて追加できます。`scratch.mit.edu/users/…` と `scratch.mit.edu/studios/…` のリンクか、`@ユーザー名` を入れると、作品の一覧から選べます。
+- 入力欄はShift+Enterで改行でき、複数の作品をまとめて追加できます。`scratch.mit.edu/users/…` と `scratch.mit.edu/studios/…` のリンクか、ユーザー名（`@` は付けても付けなくても可）を入れると、作品の一覧から選べます。数字だけの行は作品の番号として読むので、数字だけのユーザー名には `@` を付けてください。
 - 設定は `/settings`、その各ページは `/settings/appearance`、`/settings/shortcuts`、`/settings/about` で開けます。
 - FPSの標準は「自動」です。作品のTurboWarpの設定に60未満のフレームレートがあれば、それに合わせます。なければ60fpsで空回しして、タイマーを刻んでわざとfpsを落としている区間を探します（[pace.js](../../packages/core/src/pace.js)）。全体が24fpsの作品は、24fps（正確には23.976fps）の動画になります。60fpsの区間が混ざる作品は60fpsの動画になり、落としている区間は同じ絵を続けて見せます。
 - 拡大されたSVGコスチュームは、画面に映る部分だけを動画の解像度で描き直します（[svg-detail.js](../../packages/core/src/svg-detail.js)、3エンジン共通）。設定の「SVGアップスケール」で切れます。

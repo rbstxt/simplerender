@@ -12,7 +12,7 @@
   "summary.rendering": "렌더링 중 ({engine}, {fps}fps)",
   "summary.done": "{frames}프레임을 {seconds}초에 렌더링 ({engine}, {fps}fps)",
 
-  "home.input": "프로젝트, 사용자, 스튜디오 URL 또는 @사용자이름",
+  "home.input": "프로젝트, 사용자, 스튜디오 URL 또는 사용자 이름",
   "home.choose": "프로젝트 선택",
   "home.render": "동영상으로 만들기",
   "home.openFile": "sb3 열기",

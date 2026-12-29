@@ -12,7 +12,7 @@
   "summary.rendering": "กำลังเรนเดอร์ด้วย {engine}, {fps}fps",
   "summary.done": "เรนเดอร์ {frames} เฟรมด้วย {engine} ใน {seconds} วินาที ({fps}fps)",
 
-  "home.input": "URL ของโปรเจกต์ ผู้ใช้ สตูดิโอ หรือ @ชื่อผู้ใช้",
+  "home.input": "URL ของโปรเจกต์ ผู้ใช้ สตูดิโอ หรือชื่อผู้ใช้",
   "home.choose": "เลือกโปรเจกต์",
   "home.render": "แปลงเป็นวิดีโอ",
   "home.openFile": "เปิด sb3",

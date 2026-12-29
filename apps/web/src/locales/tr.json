@@ -12,7 +12,7 @@
   "summary.rendering": "İşleniyor ({engine}), {fps} fps",
   "summary.done": "{frames} kare {seconds} sn içinde işlendi ({engine}, {fps} fps)",
 
-  "home.input": "Proje, kullanıcı veya stüdyo URL'si ya da @kullanıcıadı",
+  "home.input": "Proje, kullanıcı veya stüdyo URL'si ya da kullanıcı adı",
   "home.choose": "Proje seç",
   "home.render": "Videoya dönüştür",
   "home.openFile": "sb3 aç",

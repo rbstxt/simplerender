@@ -12,7 +12,7 @@
   "summary.rendering": "正在使用 {engine} 算繪，{fps} fps",
   "summary.done": "使用 {engine} 在 {seconds} 秒內算繪了 {frames} 個影格（{fps} fps）",
 
-  "home.input": "專案、使用者或創作坊的 URL，或 @使用者名稱",
+  "home.input": "專案、使用者或創作坊的 URL，或使用者名稱",
   "home.choose": "選擇專案",
   "home.render": "製作成影片",
   "home.openFile": "開啟 sb3",

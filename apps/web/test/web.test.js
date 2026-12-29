@@ -75,6 +75,16 @@ test("a line of @names means users", () => {
   assert.equal(readLinks("@Ashibara_Art").unread, null);
 });
 
+test("the input takes a name without @, and digits for a project", () => {
+  const read = (text) => { const { projects, lists, unread } = readLinks(text, { typed: true }); return [projects.map((p) => p.pid), lists.map((l) => l.id), unread]; };
+  assert.deepEqual(read("ashibara_art"), [[], ["ashibara_art"], null]);
+  assert.deepEqual(read(" -Asolo- \n1445027493\n@123456\n104\n1234-a"), [["1445027493", "104"], ["-Asolo-", "123456", "1234-a"], null]);
+  assert.deepEqual(read("https://scratch.mit.edu/users/a_b/"), [[], ["a_b"], null]);
+  assert.equal(read("example.com")[2], 1);
+  assert.deepEqual(read("music by someone"), [[], [], null]);
+  assert.deepEqual(readLinks("ashibara_art").lists, []); // pasted elsewhere on the page
+});
+
 test("a project file from a link brings its costumes from Scratch, and a token opens one that is not shared", async (t) => {
   const asked = [];
   const project = { targets: [{ costumes: [{ md5ext: "a.svg" }], sounds: [] }] };

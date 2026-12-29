@@ -12,7 +12,7 @@
   "summary.rendering": "{engine}で描画中、{fps}fps",
   "summary.done": "{engine}で{frames}フレームを{seconds}秒で描画（{fps}fps）",
 
-  "home.input": "作品、ユーザー、スタジオのURLか@ユーザー名",
+  "home.input": "作品、ユーザー、スタジオのURLかユーザー名",
   "home.choose": "作品を選ぶ",
   "home.render": "動画にする",
   "home.openFile": "sb3を開く",

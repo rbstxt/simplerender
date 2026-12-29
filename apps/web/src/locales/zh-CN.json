@@ -12,7 +12,7 @@
   "summary.rendering": "正在使用 {engine} 渲染，{fps} fps",
   "summary.done": "使用 {engine} 在 {seconds} 秒内渲染了 {frames} 帧（{fps} fps）",
 
-  "home.input": "作品、用户或工作室的 URL，或 @用户名",
+  "home.input": "作品、用户或工作室的 URL，或用户名",
   "home.choose": "选择作品",
   "home.render": "生成视频",
   "home.openFile": "打开 sb3",

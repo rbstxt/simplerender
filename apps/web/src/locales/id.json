@@ -12,7 +12,7 @@
   "summary.rendering": "Merender dengan {engine}, {fps} fps",
   "summary.done": "Merender {frames} frame dalam {seconds} dtk dengan {engine} ({fps} fps)",
 
-  "home.input": "URL proyek, pengguna, studio, atau @namapengguna",
+  "home.input": "URL proyek, pengguna, studio, atau nama pengguna",
   "home.choose": "Pilih proyek",
   "home.render": "Jadikan video",
   "home.openFile": "Buka sb3",
