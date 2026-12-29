@@ -12,12 +12,26 @@ export const useAccount = () => useSyncExternalStore((fn) => { listeners.add(fn)
 export const linkOf = (id) => `${location.origin}/v/${id}`;
 export const megabytes = (bytes) => `${fixed(bytes / 1e6, bytes < 1e7 ? 1 : 0)}MB`;
 
-/** Copies text, and says so for a moment. */
+/** Copies a text that is still to come. Asked for right at the click: Safari and Firefox do not allow it later. */
+async function copyLater(text) {
+  const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
+  blob.catch(() => {});
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+  } catch {
+    const value = await text;
+    // Nothing can be copied while the visitor is in another window.
+    if (!document.hasFocus()) await new Promise((resolve) => window.addEventListener("focus", resolve, { once: true }));
+    await navigator.clipboard.writeText(value);
+  }
+}
+
+/** Copies text, or what a promise brings, and says so for a moment. */
 export function useCopied() {
   const [copied, setCopied] = useState(false), timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
   return [copied, async (text) => {
-    await navigator.clipboard.writeText(text);
+    await (typeof text === "string" ? navigator.clipboard.writeText(text) : copyLater(text));
     setCopied(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 1500);
@@ -102,6 +116,7 @@ const REASONS = {
   full: () => ({ key: "share.full" }),
 };
 
+/** @returns {Promise<string>} the link. A failure is shown at the job too. */
 export async function shareJob({ title, author, source, result }) {
   const { url, width, height } = result;
   const show = (value) => set({ shared: { ...state.shared, [url]: value } });
@@ -124,10 +139,12 @@ export async function shareJob({ title, author, source, result }) {
     const done = await send(`videos/${id}/done`, "POST", { parts });
     set({ videos: [done, ...state.videos ?? []] });
     show({ id });
+    return linkOf(id);
   } catch (error) {
     console.error(error);
     if (id) ask(`videos/${id}`, { method: "DELETE" }).catch(() => {}); // the server forgets it later otherwise
     show({ error: REASONS[error.error]?.(error.limit) ?? { key: "share.failed" } });
     if (error.status === 401 || error.status === 403) refresh();
+    throw error;
   }
 }

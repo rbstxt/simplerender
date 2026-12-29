@@ -78,7 +78,7 @@ function Share({ job }) {
   return (
     <>
       {error && <span className="advice" role="alert">{say(error)}</span>}
-      <button className="quiet" disabled={percent !== undefined} onClick={() => shareJob(job)}><Icon name="link" />{percent === undefined ? t("share.create") : t("share.sending", { percent })}</button>
+      <button className="quiet" disabled={percent !== undefined} onClick={() => copy(shareJob(job)).catch(() => {})}><Icon name="link" />{percent === undefined ? t("share.create") : t("share.sending", { percent })}</button>
     </>
   );
 }
