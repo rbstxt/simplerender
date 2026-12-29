@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listAt, projectAt, readLinks } from "../src/links.js";
+import { listAt, projectAt, readLinks, settingsAddress, settingsAt } from "../src/links.js";
 import { arrange } from "../src/lists.js";
 import { downloadProject, prepareProject } from "../src/project.js";
 import relay from "../worker.js";
@@ -202,4 +202,13 @@ test("this site has addresses for users and studios, and reads those of projects
   const { lists, projects } = readLinks("https://render.1zworks.com/users/griffpatch render.1zworks.com/studios/5 https://render.1zworks.com/projects/1277914436");
   assert.deepEqual(lists, [{ kind: "users", id: "griffpatch" }, { kind: "studios", id: "5" }]);
   assert.deepEqual(projects.map((p) => p.address), ["/1277914436"]);
+});
+
+test("every settings page has an address", () => {
+  const at = (path) => settingsAt(`https://render.1zworks.com${path}`);
+  for (const page of ["general", "appearance", "shortcuts", "about"]) assert.equal(at(settingsAddress(page)), page);
+  assert.equal(at("/settings/"), "general");
+  assert.equal(at("/settings/about/"), "about");
+  assert.equal(at("/settings/unknown"), "general");
+  for (const path of ["/", "/123", "/settingsx", "/settings/about/more", "/users/settings"]) assert.equal(at(path), null, path);
 });

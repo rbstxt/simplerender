@@ -101,3 +101,12 @@ export function readLinks(text) {
   });
   return { projects: [...projects.values()], lists: [...lists.values()], unread };
 }
+
+/** The pages of the settings, each at /settings/PAGE and the first at /settings. */
+const SETTINGS = ["general", "appearance", "shortcuts", "about"];
+export const settingsAddress = (page) => (page === SETTINGS[0] ? "/settings" : `/settings/${page}`);
+/** The settings page at an address of this site, or null. */
+export function settingsAt(url) {
+  const [, page] = new URL(url).pathname.match(/^\/settings(?:\/([^/]*))?\/?$/) ?? [null, null];
+  return page === null ? null : SETTINGS.includes(page) ? page : SETTINGS[0];
+}
