@@ -15,7 +15,7 @@ npm run build    # apps/web/.cloudflare/output に出力
 npm run deploy   # Cloudflareへ公開
 ```
 
-- WebGPUとH.264のハードウェアエンコードを使います。
+- WebGPUとH.264のハードウェアエンコードを使います。ビットレートではなく劣化の量をそろえて書き出すので（[quality.js](frame/quality.js)）、単純な絵ほど小さくなります。固定品質に対応しないエンコーダーでは可変ビットレートになります。
 - `https://render.1zworks.com/作品の番号` を開くと、その作品の画面が出ます。リンクを開いただけでは作品を実行せず、再生ボタンを押すと始まります。リンクを貼ると、作品のタイトル、説明、サムネイルがプレビューに出ます（Placeholderの作品にサムネイルはありません）。
 - 入力欄はShift+Enterで改行でき、複数の作品をまとめて追加できます。`scratch.mit.edu/users/…` と `scratch.mit.edu/studios/…` のリンクか、`@ユーザー名` を入れると、作品の一覧から選べます。
 - 設定は `/settings`、その各ページは `/settings/appearance`、`/settings/shortcuts`、`/settings/about` で開けます。

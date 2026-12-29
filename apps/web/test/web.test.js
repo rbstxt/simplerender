@@ -220,3 +220,12 @@ test("the worker opens the app at any address, but never in place of a missing f
   for (const path of ["/123", "/settings/about", "/users/name"]) assert.equal(await (await get(path)).text(), "<title>app</title>", path);
   for (const path of ["/assets/none.js", "/scratch/none", "/share/none", "/api/me"]) assert.equal((await get(path)).status, 404, path);
 });
+
+test("the loss only grows while a video would take too much", async () => {
+  const { LOSS, createBudget } = await import("../frame/quality.js");
+  const budget = createBudget({ fps: 60, most: 6e6 }), at = (mbps, frames) => { for (let i = 0; i < frames; i++) budget.took(mbps * 1e6 / 8 / 60); return budget.loss(); };
+  assert.equal(at(3, 60), LOSS);
+  assert.ok(at(20, 30) > LOSS + 5);
+  assert.ok(at(20, 200) <= 40);
+  assert.equal(at(1, 200), LOSS);
+});

@@ -3,6 +3,7 @@
  * The page that opened the frame sends one message with a port and discards the frame afterwards.
  */
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
+import { LOSS, createBudget } from "./quality.js";
 import { SKIP_SPRITE_RE, soundKind } from "@simplerender/core/intro.js";
 import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
@@ -173,7 +174,10 @@ async function scout(job) {
 
 async function openOutput(canvas, job) {
   const { fps, config: { outWidth, outHeight } } = job;
-  const quality = new Quality({ bitrate: Math.round(outWidth * outHeight * fps * 0.16), bitrateMode: "variable" });
+  const most = Math.round(outWidth * outHeight * fps * 0.16);
+  // The bitrate is for encoders that know nothing else.
+  const quality = new Quality({ quantizer: LOSS, bitrate: Math.round(most * 0.75), bitrateMode: "variable" });
+  const budget = createBudget({ fps, most: most * 2 });
   const video = { quality, width: outWidth, height: outHeight, hardwareAcceleration: "prefer-hardware" };
   if (!await canEncodeVideo("avc", video)) delete video.hardwareAcceleration;
   if (!await canEncodeVideo("avc", video)) {
@@ -182,6 +186,7 @@ async function openOutput(canvas, job) {
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   const picture = new CanvasSource(canvas, {
     codec: "avc", quality, keyFrameInterval: 2, latencyMode: "quality", hardwareAcceleration: video.hardwareAcceleration,
+    onEncodedPacket: (packet) => budget.took(packet.byteLength),
   });
   output.addVideoTrack(picture, { frameRate: fps });
   let sound = null;
@@ -192,7 +197,7 @@ async function openOutput(canvas, job) {
     output.addAudioTrack(sound);
   }
   await output.start();
-  return { output, picture, sound };
+  return { output, picture, sound, budget };
 }
 
 async function render(job) {
@@ -210,7 +215,7 @@ async function render(job) {
     Object.assign(job, await job.rest);
     engine.penFrom = job.penFrom;
   }
-  const { output, picture, sound } = await openOutput(canvas, job);
+  const { output, picture, sound, budget } = await openOutput(canvas, job);
   const { fps, shots } = job; // from planShots
   const total = shots.reduce((n, s) => n + s.hold, 0);
 
@@ -236,7 +241,7 @@ async function render(job) {
     const last = !await capture();
     for (let n = 0; n < holds[i]; n++) {
       post.draw(i, last); // again for each frame: the canvas does not keep its picture
-      await picture.add(done++ / fps, 1 / fps); // waits while the encoder is full
+      await picture.add(done++ / fps, 1 / fps, { avc: { quantizer: budget.loss() } }); // waits while the encoder is full
     }
     const now = performance.now();
     if (now - told > 50 || last) {
