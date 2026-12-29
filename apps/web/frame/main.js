@@ -9,7 +9,7 @@ import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
 import { createSvgDetail, matrixOf, uploadTexture } from "@simplerender/core/svg-detail.js";
 import { FINER, createPace, mix, seenEnough } from "@simplerender/core/pace.js";
-import { DEFAULT_DAYS2000_OFFSET } from "@simplerender/core/clock.js";
+import { DEFAULT_DAYS2000_OFFSET, projectTime } from "@simplerender/core/clock.js";
 import { decode } from "./audio.js";
 import { createPostProcessor } from "./zsmb.js";
 
@@ -78,7 +78,7 @@ async function openEngine(job, onSound, onPenClear) {
   const { load } = job.engine === "turbowarp"
     ? await import("./turbowarp.js")
     : await import(/* @vite-ignore */ new URL(`${engineBase}/adapter.js`, location.href).href);
-  const { player, webglRenderer } = await load(config, () => ms);
+  const { player, webglRenderer } = await load(config, () => projectTime(ms));
   const gl = player.canvas.getContext("webgl2");
   let next = 0, last = performance.now(), picture;
   const run = async (now) => {

@@ -596,9 +596,10 @@
           fromMs: () => config.startMs - 250,
         }) });
       }
+      const { projectTime } = await import("/__scratch/clock.js");
       if (config.engine) {
         const {load} = await import("/__engine/adapter.js");
-        const {player, webglRenderer} = await load({ ...config, onSound: hear }, () => gVirtualMs);
+        const {player, webglRenderer} = await load({ ...config, onSound: hear }, () => projectTime(gVirtualMs));
         // Keep the player's cached GL bindings separate from post-processing.
         const gl = document.createElement("canvas").getContext("webgl2");
         if (!gl) throw new Error("WASM engine post-processing requires WebGL2");
@@ -638,7 +639,7 @@
       gVirtualMs = 0;
       vm.runtime.currentMSecs = 0;
       vm.runtime.updateCurrentMSecs = function () {
-        this.currentMSecs = gVirtualMs;
+        this.currentMSecs = projectTime(gVirtualMs);
       };
 
       // Prevent sensing_askandwait from deadlocking headless runs.
