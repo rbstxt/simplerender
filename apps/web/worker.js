@@ -1,5 +1,5 @@
 /**
- * Runs for requests that match no file, except pages opened in a browser, which get index.html directly.
+ * Runs for requests that match no file. Pages opened in a browser get index.html.
  *
  * /ID gets index.html with the project's title, description and thumbnail, for link previews.
  *
@@ -119,6 +119,7 @@ const shorten = (text, length) => {
 async function page(request, env) {
   const { origin, pathname } = new URL(request.url);
   const index = await env.ASSETS.fetch(new URL("/", origin));
+  if (request.headers.get("Sec-Fetch-Mode") === "navigate") return index; // a visitor needs no preview, and should not wait for it
   const [, number, uuid] = pathname.match(PAGE) ?? [];
   const allowed = (number || uuid) && (await env.PROJECT_LIMIT.limit({ key: visitor(request) })).success;
   const project = allowed && await preview(number, uuid);

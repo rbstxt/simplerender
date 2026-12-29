@@ -22,9 +22,7 @@ export default defineConfig({
       ADMIN_TOKEN: bindings.secret(),
     },
     triggers: [triggers.scheduled({ schedule: "17 * * * *" })], // deletes videos whose time is up
-    assets: {
-      notFoundHandling: "single-page-application", // /<project number> opens the app
-      runWorkerFirst: ["/auth/*", "/api/*", "/v/*"], // pages opened in a browser get the app otherwise
-    },
+    // Whatever is not a file goes to worker.js, which also opens the app at /<project number> and the like.
+    assets: { notFoundHandling: "none" },
   },
 });

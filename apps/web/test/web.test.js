@@ -212,3 +212,11 @@ test("every settings page has an address", () => {
   assert.equal(at("/settings/unknown"), "general");
   for (const path of ["/", "/123", "/settingsx", "/settings/about/more", "/users/settings"]) assert.equal(at(path), null, path);
 });
+
+test("the worker opens the app at any address, but never in place of a missing file", async () => {
+  const { default: worker } = await import("../worker.js");
+  const env = { ASSETS: { fetch: async () => new Response("<title>app</title>", { headers: { "Content-Type": "text/html" } }) } };
+  const get = (path) => worker.fetch(new Request(`https://render.example${path}`, { headers: { "Sec-Fetch-Mode": "navigate" } }), env);
+  for (const path of ["/123", "/settings/about", "/users/name"]) assert.equal(await (await get(path)).text(), "<title>app</title>", path);
+  for (const path of ["/assets/none.js", "/scratch/none", "/share/none", "/api/me"]) assert.equal((await get(path)).status, 404, path);
+});
