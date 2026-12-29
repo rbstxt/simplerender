@@ -25,6 +25,10 @@ test("bars are told from intros that use the whole stage", () => {
   // A white scene covers the bars for a while.
   assert.equal(hasBars(seen(picture(() => 250), picture(() => 250), black, black, black), 0, 4), true);
   assert.equal(hasBars(seen(black), 10, 20), null);
+  // The intro comes out of a moving title card, and turns into one.
+  const moving = (n) => [...Array(n).keys()].map(stripes), bars = (n) => Array(n).fill(black);
+  assert.equal(hasBars(seen(...moving(3), ...bars(10), ...moving(3), ...Array(5).fill(stripes(2))), 0, 11), true);
+  assert.equal(hasBars(seen(...bars(5), ...moving(15)), 0, 10), false);
 });
 
 test("bars can be a little thinner than those of 16:9", () => {

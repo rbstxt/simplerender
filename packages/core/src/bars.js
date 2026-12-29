@@ -30,7 +30,7 @@ export function createLook(width, height) {
 const LOOK_EVERY = 0.5; // seconds
 
 /**
- * Looks at a playing project now and then, for at most a quarter of the time spent. Runs in browsers.
+ * Looks at a playing project now and then, for at most a quarter of the time spent and 1.5 seconds more. Runs in browsers.
  * `stage`: {canvas, draw(), time(), showPen(on)}. Call `before` and `after` every step.
  */
 export function createLookout(stage, { fps, width, height }) {
@@ -45,7 +45,7 @@ export function createLookout(stage, { fps, width, height }) {
     before(step) {
       from = performance.now();
       // The pen starts a step early: most projects wipe it and draw everything again on every step.
-      if (step % every !== every - 1 || spent > (from - began) / 4 + 500) return;
+      if (step % every !== every - 1 || spent > (from - began) / 4 + 1500) return;
       looking = true;
       stage.showPen(true);
     },
@@ -66,13 +66,17 @@ export function createLookout(stage, { fps, width, height }) {
 /**
  * Whether the stage has bars from `start` to `end` (seconds): hardly ever a moving picture outside 16:9, and
  * mostly one color there. That color may change for a while, when a flash or a plain scene covers everything.
+ * A picture that moves there right before or after the bars is often how it changes to or from a title card, so
+ * some of that does not count.
  * `looks`: [{tMs, color, moved}] from createLook. Null when nothing was seen.
  */
 export function hasBars(looks, start, end) {
   const seen = looks.filter(({ tMs }) => tMs >= start * 1000 && tMs < end * 1000);
   if (!seen.length) return null;
-  const plain = seen.filter(({ color }) => color), moving = seen.filter(({ moved }) => moved);
+  const plain = seen.filter(({ color }) => color), moving = (part) => part.filter(({ moved }) => moved).length;
+  const first = seen.indexOf(plain[0]), last = seen.indexOf(plain.at(-1)), change = Math.floor(plain.length / 3);
   const like = (a, b) => a.every((v, c) => Math.abs(v - b[c]) <= NEAR);
   const same = Math.max(0, ...plain.map(({ color }) => plain.filter((s) => like(s.color, color)).length));
-  return plain.length >= seen.length * 0.25 && same >= plain.length * 0.4 && moving.length <= plain.length * 0.5;
+  const moves = moving(seen) - Math.min(change, moving(seen.slice(0, first))) - Math.min(change, moving(seen.slice(last + 1)));
+  return plain.length >= seen.length * 0.25 && same >= plain.length * 0.4 && moves <= plain.length * 0.5;
 }
