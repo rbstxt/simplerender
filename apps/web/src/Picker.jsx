@@ -54,7 +54,6 @@ const VIEWS = ["list", "gallery"];
 function Project({ id, project: p, chosen, current, added, onPress }) {
   return (
     <li id={id} className="choice" role="option" aria-selected={chosen} data-current={current || undefined} onClick={onPress} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}>
-      <input type="checkbox" tabIndex={-1} aria-hidden="true" checked={chosen} readOnly />
       <img src={picture(p.id, "240x180")} alt="" loading="lazy" />
       <span className="title">{p.title || t("picker.untitled")}{added ? <small>{t("picker.added")}</small> : p.author && <small>{p.author}</small>}</span>
       {p.views !== undefined && <small>{t("picker.views", { n: p.views })}</small>}
@@ -102,12 +101,23 @@ export function Picker({ explorer: { id: explorer, lists }, settings, added }) {
     setCursor(id);
     range.current = { from: id, base: next };
   };
+  const only = (id) => {
+    setChosen(new Set([id]));
+    setCursor(id);
+    range.current = { from: id, base: new Set() };
+  };
   const extend = (id) => {
     range.current ??= { from: current.id, base: chosen };
     const { from, base } = range.current;
     const [a, b] = [shown.findIndex((p) => p.id === from), shown.findIndex((p) => p.id === id)].sort((x, y) => x - y);
     setChosen(new Set([...base, ...shown.slice(Math.max(0, a), b + 1).map((p) => p.id)]));
     setCursor(id);
+  };
+  /** Fingers have no keys to add with. */
+  const click = (e, id) => {
+    if (e.shiftKey && view === "list") extend(id);
+    else if (e.shiftKey || e.metaKey || e.ctrlKey || matchMedia("(hover: none)").matches) toggle(id);
+    else only(id);
   };
   const clear = () => { setChosen(new Set()); range.current = null; };
   const chooseAll = (on) => { choose(shown.map((p) => p.id), on); range.current = null; };
@@ -183,7 +193,7 @@ export function Picker({ explorer: { id: explorer, lists }, settings, added }) {
       <div className="columns">
         <div className="choices" data-view={view}>
           <ul ref={grid} role="listbox" aria-multiselectable="true" aria-label={t("list.name")} tabIndex={shown.length ? 0 : -1} aria-activedescendant={current && rowId(current)}>
-            {shown.map((p) => <Project key={p.id} id={rowId(p)} project={p} chosen={chosen.has(p.id)} current={p.id === cursor} added={added.has(p.id)} onPress={(e) => (e.shiftKey ? extend(p.id) : toggle(p.id))} />)}
+            {shown.map((p) => <Project key={p.id} id={rowId(p)} project={p} chosen={chosen.has(p.id)} current={p.id === cursor} added={added.has(p.id)} onPress={(e) => click(e, p.id)} />)}
           </ul>
           {error ? <p role="alert"><span className="bad">{say(error)}</span> <button type="button" className="quiet" onClick={read}>{t("job.retry")}</button></p>
             : more ? <p ref={bottom}>{t("picker.loading")}</p>
