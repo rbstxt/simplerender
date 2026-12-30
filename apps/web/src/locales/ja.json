@@ -193,6 +193,7 @@
   "settings.motion": "モーションを減らす",
   "settings.app": "アプリ",
   "settings.player": "プレイヤー",
+  "settings.version": "バージョン",
   "settings.source": "ソースコード",
   "settings.engines": "描画エンジン",
   "settings.findKeys": "ショートカットを検索",

@@ -193,6 +193,7 @@
   "settings.motion": "Reduce motion",
   "settings.app": "App",
   "settings.player": "Player",
+  "settings.version": "Version",
   "settings.source": "Source code",
   "settings.engines": "Rendering engines",
   "settings.findKeys": "Search shortcuts",

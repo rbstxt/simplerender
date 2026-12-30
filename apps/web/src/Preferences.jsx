@@ -31,7 +31,9 @@ function Cards({ label, value, options, onChange }) {
   );
 }
 
-const link = (title, url, extra) => ({ id: url, title, ...extra, control: () => <a className="out" href={url} target="_blank" rel="noreferrer">{url.replace("https://github.com/", "")}<Icon name="out" /></a> });
+const SOURCE = "https://github.com/rbstxt/simplerender";
+const link = (title, url, { text = url.replace("https://github.com/", ""), ...extra } = {}) => ({ id: url, title, ...extra, control: () => <a className="out" href={url} target="_blank" rel="noreferrer">{text}<Icon name="out" /></a> });
+const version = __COMMIT__ && link("settings.version", `${SOURCE}/commit/${__COMMIT__.replace("+", "")}`, { text: __COMMIT__, words: "version commit build" }); // see vite.config.js
 
 /** `words` are found by the search too. A row's `title` is a key in locales/*.json, its `name` a name that is the same everywhere. */
 const PAGES = [
@@ -57,7 +59,7 @@ const PAGES = [
   ] }] },
   { id: "shortcuts", icon: "keys", words: "keyboard hotkey keys import export", Body: Shortcuts, sections: Object.values(GROUPS).map((rows) => ({ rows: rows.map(([id, title, , values]) => ({ id: `key.${id}`, title, values })) })) },
   { id: "about", icon: "info", words: "about license credits", sections: [
-    { rows: [link("settings.source", "https://github.com/rbstxt/simplerender", { words: "github source" })] },
+    { rows: [version, link("settings.source", SOURCE, { words: "github source" })].filter(Boolean) },
     { title: "settings.engines", rows: [["TurboTurboWarp", "https://github.com/TurboTurboWarp/1"], ["FastWarp", "https://github.com/rbstxt/fastwarp"], ["TurboWarp", "https://github.com/TurboWarp/scaffolding"]]
       .map(([name, url]) => link(null, url, { name })) },
     { name: "UI", rows: [link(null, "https://github.com/anomalyco/opencode", { name: "OpenCode", words: "ui design credits" })] },

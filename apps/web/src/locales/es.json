@@ -193,6 +193,7 @@
   "settings.motion": "Reducir movimiento",
   "settings.app": "App",
   "settings.player": "Reproductor",
+  "settings.version": "Versión",
   "settings.source": "Código fuente",
   "settings.engines": "Motores de renderizado",
   "settings.findKeys": "Buscar atajos",

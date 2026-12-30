@@ -193,6 +193,7 @@
   "settings.motion": "Réduire les animations",
   "settings.app": "Application",
   "settings.player": "Lecteur",
+  "settings.version": "Version",
   "settings.source": "Code source",
   "settings.engines": "Moteurs de rendu",
   "settings.findKeys": "Rechercher des raccourcis",

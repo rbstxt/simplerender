@@ -193,6 +193,7 @@
   "settings.motion": "동작 줄이기",
   "settings.app": "앱",
   "settings.player": "플레이어",
+  "settings.version": "버전",
   "settings.source": "소스 코드",
   "settings.engines": "렌더링 엔진",
   "settings.findKeys": "단축키 검색",

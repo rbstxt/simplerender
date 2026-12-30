@@ -193,6 +193,7 @@
   "settings.motion": "减少动态效果",
   "settings.app": "应用",
   "settings.player": "播放器",
+  "settings.version": "版本",
   "settings.source": "源代码",
   "settings.engines": "渲染引擎",
   "settings.findKeys": "搜索快捷键",

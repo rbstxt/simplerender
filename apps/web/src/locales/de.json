@@ -193,6 +193,7 @@
   "settings.motion": "Bewegung reduzieren",
   "settings.app": "App",
   "settings.player": "Player",
+  "settings.version": "Version",
   "settings.source": "Quellcode",
   "settings.engines": "Render-Engines",
   "settings.findKeys": "Tastenkürzel suchen",
