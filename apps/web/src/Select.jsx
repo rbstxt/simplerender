@@ -6,17 +6,22 @@ import { useId, useRef, useState } from "react";
 import { Icon } from "./Icon.jsx";
 import { keyed } from "./Key.jsx";
 
-/** `options`: [value, text]. `named` shows the label beside the menu. */
-export function Select({ label, named, title = label, hotkey, value, options, onChange }) {
+const OTHER = "\0other";
+
+/** `options`: [value, text]. `named` shows the label beside the menu. `other`: {text, label, onChoose} for values that are not in the menu: how this one is written, and the last entry, which leads to them. */
+export function Select({ label, named, title = label, hotkey, value, options: listed, other, onChange }) {
   const id = `menu${useId().replace(/\W/g, "")}`;
   const [open, setOpen] = useState(false);
   const button = useRef(), menu = useRef(), typed = useRef({ text: "", at: 0 });
-  const isChosen = (key) => String(key) === String(value);
+  const options = other ? [...listed, [OTHER, other.label]] : listed;
+  const chosen = other && !listed.some(([key]) => String(key) === String(value)) ? OTHER : String(value);
+  const isChosen = (key) => String(key) === chosen;
   const items = () => [...menu.current.children];
 
   const choose = (key) => {
     menu.current.hidePopover();
-    if (!isChosen(key)) onChange(key);
+    if (key === OTHER) other.onChoose();
+    else if (!isChosen(key)) onChange(key);
   };
   /** Letters go to the next option that starts with them. */
   const find = (letter) => {
@@ -51,7 +56,7 @@ export function Select({ label, named, title = label, hotkey, value, options, on
           e.stopPropagation();
           menu.current.showPopover();
         }}>
-        {options.find(([key]) => isChosen(key))?.[1]}<Icon name="down" />
+        {chosen === OTHER ? other.text : options.find(([key]) => isChosen(key))?.[1]}<Icon name="down" />
       </button>
       <div ref={menu} id={id} className="menu" role="listbox" tabIndex={-1} aria-label={label} popover="auto" style={{ positionAnchor: `--${id}` }}
         onKeyDown={press} onPointerLeave={() => menu.current.focus({ preventScroll: true })}

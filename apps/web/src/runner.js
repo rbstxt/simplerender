@@ -8,6 +8,12 @@ export { ENGINES, nextEngine };
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 /** Besides "auto", the project's own. */
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
+/** What can be typed: the sides of the picture in pixels, and frames a second. */
+export const SIDE = { min: 128, max: 7680 }, RATE = { min: 1, max: 480 };
+const even = (n) => Math.round(n / 2) * 2; // as H.264 needs it
+export const widthOf = ({ width, height }) => width ?? even(height * 16 / 9);
+/** The settings for a picture of this size. Without a width it is 16:9, or what the project is. */
+export const sized = (width, height) => ({ height: even(height), width: even(width) === widthOf({ height: even(height) }) ? null : even(width) });
 export const CROPS = ["auto", "crop", "contain", "native"];
 export const SOUNDS = ["auto", "effects", "song", "range", "all"];
 const said = (error) => error.say ?? (SAID[error.code] ? { key: SAID[error.code] } : error.message);
@@ -160,7 +166,9 @@ async function runJob(id, signal) {
 
   const attempt = async (engine) => {
     const { buffer, layout, plan, fps: rate, frames, seconds, speed, gpu } = await renderProject({
-      source, settings: { ...settings, ...options, engine }, signal,
+      source, signal,
+      // Where a shape was typed, cropping fills all of it.
+      settings: { ...settings, ...(settings.width && settings.crop === "crop" && { crop: "cover" }), ...options, engine },
       frame: { host, title: t("job.frame") },
       known: () => find(id),
       on: {

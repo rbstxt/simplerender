@@ -15,7 +15,7 @@ export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).
 const SILENT_MS = 45000; // longer than any engine lets one step take
 
 /** What to draw and how. `width`: 16:9 without one. `blur`: its strength, 0 for none. `zoom`: percent. */
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, keepGrays: true };
+export const DEFAULTS = { engine: "ttw", width: null, height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, keepGrays: true };
 
 /**
  * Runs one phase in a fresh sandboxed frame, and discards it with everything it allocated.
@@ -83,7 +83,7 @@ export async function renderProject({ source, settings: given, pick = {}, known,
   };
   const base = { engine, sb3, sounds, config, pace };
   const layoutFor = (bars) => {
-    const layout = outputLayout(stage, { height: settings.height, width: settings.width ?? settings.height * 16 / 9, fit: settings.crop, bars });
+    const layout = outputLayout(stage, { height: settings.height, width: settings.width ?? settings.height * 16 / 9, fit: settings.crop, bars, multiple: output?.url ? 4 : 2 });
     // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
     for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
     return layout;

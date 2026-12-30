@@ -20,7 +20,7 @@ function statusText(job) {
     case "loading": return t("status.loading", { percent: percent(job) });
     case "scouting": return job.progress ? t("status.scouting", { seconds: Math.round(job.progress) }) : t("status.opening");
     case "rendering": return job.before ? t("status.before", { seconds: Math.round(job.before), total: Math.round(job.plan.startSec) }) : t("status.rendering", { percent: percent(job) });
-    case "done": return `${run.SIZES[job.result.height] ?? job.result.height} ${Math.round(job.result.rate)}fps`;
+    case "done": return `${(!job.result.settings.width && run.SIZES[job.result.height]) || `${job.result.width}×${job.result.height}`} ${Math.round(job.result.rate)}fps`;
     default: return t(`status.${job.status}`);
   }
 }

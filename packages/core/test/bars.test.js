@@ -53,4 +53,10 @@ test("only a stage with bars, or one nobody looked at, is cut to 16:9", () => {
   assert.deepEqual(size(old, { bars: false, fit: "crop" }), [1920, 1080, 1920, 1440]);
   assert.deepEqual(size(old, { bars: false, fit: "contain" }), [1920, 1080, 1440, 1080]);
   assert.deepEqual(size(wide, { bars: null }), [1920, 1080, 1920, 1080]);
+  // Other shapes are made as asked for, without cutting anything but bars.
+  assert.deepEqual(size(old, { width: 1080, bars: false }), [1080, 1080, 1080, 810]);
+  assert.deepEqual(size(old, { width: 1080, height: 1350, multiple: 2, bars: true }), [1080, 1350, 1080, 810]);
+  assert.deepEqual(size(old, { width: 2560, bars: true }), [2560, 1080, 1920, 1440]);
+  assert.deepEqual(size(old, { width: 2560, bars: false }), [2560, 1080, 1440, 1080]);
+  assert.deepEqual(size(wide, { width: 1080, height: 1920, fit: "cover" }), [1080, 1920, 3413, 1920]);
 });

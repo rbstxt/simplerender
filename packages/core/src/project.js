@@ -68,17 +68,20 @@ export function solidBackdropSvg(color, width, height) {
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${color}" stroke="none"/></svg>`;
 }
 
-/** Output and stage render sizes in pixels. Output sizes are multiples of 4 for YUV420p packing. */
-export function outputLayout({ stageWidth, stageHeight }, { width, height, fit = "auto", bars }) {
-  const mult4 = (n) => Math.max(4, Math.round(n / 4) * 4);
+/** Output and stage render sizes in pixels. Output sizes are multiples of `multiple`: 4 for YUV420p packing, 2 for H.264. */
+export function outputLayout({ stageWidth, stageHeight }, { width, height, fit = "auto", bars, multiple = 4 }) {
+  const even = (n) => Math.max(multiple, Math.round(n / multiple) * multiple);
   // auto: only the 16:9 area where a taller stage has bars (`bars`, see bars.js), otherwise all of the stage.
-  if (fit === "auto") fit = bars === false ? "native" : "crop";
-  const outHeight = mult4(height);
-  const outWidth = mult4(fit === "native" ? (stageWidth / stageHeight) * outHeight : width);
+  // A video of another shape was asked for as it is: nothing but bars is cut there, and the rest stays empty.
+  const auto = fit === "auto", reshaped = auto && Math.abs(width / height * 9 / 16 - 1) > 0.01;
+  if (auto) fit = reshaped ? "contain" : bars === false ? "native" : "crop";
+  const outHeight = even(height);
+  const outWidth = even(fit === "native" ? (stageWidth / stageHeight) * outHeight : width);
   // crop: fill the output by cutting top/bottom; never cut the sides.
   const isTaller = stageWidth * outHeight <= stageHeight * outWidth;
   const mode = fit === "cover" || (fit === "crop" && isTaller) ? "cover" : "contain";
-  const scale = Math[mode === "cover" ? "max" : "min"](outWidth / stageWidth, outHeight / stageHeight);
+  const seenHeight = reshaped && bars !== false ? Math.min(stageHeight, stageWidth * 9 / 16) : stageHeight;
+  const scale = Math[mode === "cover" ? "max" : "min"](outWidth / stageWidth, outHeight / seenHeight);
   return {
     outWidth,
     outHeight,

@@ -172,6 +172,10 @@ dl.keys-list { margin-inline: 0; }
 .value:hover:not(:disabled), .value[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .value:active:not(:disabled) { background: var(--active); }
 .value .icon { color: var(--muted); }
+.typed { display: contents; }
+.boxes { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 4px; color: var(--muted); background: var(--hover); border-radius: 6px; }
+.boxes input { width: 44px; height: 22px; padding: 0; font: inherit; color: var(--text); text-align: center; border: 0; outline: 0; background: none; border-radius: 4px; }
+.boxes input:focus { background: var(--active); }
 .percent { padding: 0 10px; }
 .zoom input { width: 48px; font: inherit; color: inherit; text-align: right; border: 0; background: none; border-radius: 4px; }
 .more { padding: 0 8px; position: relative; anchor-name: --more; }
