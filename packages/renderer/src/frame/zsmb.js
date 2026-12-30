@@ -1,16 +1,15 @@
 /**
- * WebGPU version of ZSMB (src/zsmb, from Zoidium, MIT): motion estimation and
+ * WebGPU version of ZSMB (from Zoidium, MIT: zsmb.LICENSE): motion estimation and
  * reconstruction stay on the GPU, so no pixel is ever read back.
  *
  * All working arrays live in one storage buffer `m`; every dispatch gets its offsets from a
  * uniform. The dispatch list depends only on the frame size, so it is built once per frame slot.
  * What the estimate cannot explain is not blurred: `trust` checks every place's motion against the
- * other picture, and `gate` stops the search when most of the picture has no match (a cut) or nothing
- * moved. The first picture after a cut takes its motion from the one after it, whose field is needed anyway.
+ * other picture, and `gated` gives up when most of the picture has no match (a cut). Before that,
+ * `guess` tries every shift and size of the picture as a whole: whips and fast zooms look like cuts otherwise.
+ * The first picture after a cut takes its motion from the one after it, whose field is needed anyway.
  * Field rows run bottom-up like the WebGL original, because the matching sweeps depend on order.
  */
-const SENSITIVITY = 0.7;
-const ANALYSIS_DIVISOR = 8; // ZSMB Quality "1/2"
 
 const gaussian = (radius) => {
   const k = Array.from({ length: 2 * radius + 1 }, (_, i) => 2 ** (-9 * (i - radius) ** 2 / radius ** 2));
@@ -21,8 +20,11 @@ const gaussian = (radius) => {
 const KERNELS = [[1, 4, 6, 4, 1].map((v) => v / 16), gaussian(5), gaussian(7)];
 const KERNEL_OFFSETS = [0, 5, 16];
 const BINOMIAL = 0, G5 = 1, G7 = 2;
+const ZOOMS = 13, ZOOM_RANGE = 1.3; // sizes tried for the picture as a whole, up to 2 ** ZOOM_RANGE
+const REACH = 0.3; // and shifts, up to this part of the picture
+const FINE = [2, 1, 1, .5, .5, .25]; // steps, in places of the field, that narrow the best one down
 const SLOTS = 3; // the pictures before, at and after the drawn one
-const STOPPED = 0, SEARCHING = 1, STILL = 2; // m[slot]: what the search between a picture and the one before found
+const STOPPED = 0, SEARCHING = 1, STILL = 2; // m[slot]: what the search between a picture and the one before found; m[SLOTS + slot]: whether to try the picture as a whole
 
 const COMMON = /* wgsl */ `
 struct P {
@@ -216,18 +218,18 @@ fn copyVector(to: u32, from_: u32) {
 }
 
 /**
- * How well a patch of picture a matches picture b moved by v, 0 to 1, and how much the place changed.
+ * How well a patch of picture a matches picture b along the field, 0 to 1, and how much the place changed.
  * Differences in brightness alone do not count: flashes and fades have motion too.
  */
-fn check(at: vec2f, v: vec2f, a: u32, b: u32) -> vec2f {
+fn check(at: vec2f, field: u32, back: bool) -> vec2f {
   var still: array<f32, 25>;
   var moved: array<f32, 25>;
   var means = vec2f(0.0);
   for (var i = 0; i < 25; i++) {
     let q = at + vec2f(f32(i % 5 - 2), f32(i / 5 - 2));
-    let own = lerp4(a, p.w, p.h, q, 1u, 0u);
-    still[i] = own - lerp4(b, p.w, p.h, q, 1u, 0u);
-    moved[i] = own - lerp4(b, p.w, p.h, q + v, 1u, 0u);
+    let own = lerp4(p.a, p.w, p.h, q, 1u, 0u);
+    still[i] = own - lerp4(p.b, p.w, p.h, q, 1u, 0u);
+    moved[i] = own - lerp4(p.b, p.w, p.h, q + select(vector(field, q), -came(field, q), back), 1u, 0u);
     means += vec2f(still[i], moved[i]);
   }
   means /= 25.0;
@@ -239,13 +241,14 @@ fn check(at: vec2f, v: vec2f, a: u32, b: u32) -> vec2f {
 fn vector(base: u32, at: vec2f) -> vec2f {
   return vec2f(lerp4(base, p.w, p.h, at, 2u, 0u), lerp4(base, p.w, p.h, at, 2u, 1u));
 }
+fn came(base: u32, at: vec2f) -> vec2f { return vector(base, at - vector(base, at)); } // the motion with which a place goes on
 fn place(i: u32) -> vec2f { return vec2f(f32(i % p.w), f32(i / p.w)); }
 
 // a, b: pictures, src: vectors, dst: trust and change
 @compute @workgroup_size(64) fn trust(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
   if (i >= p.n || stopped()) { return; }
-  let result = check(place(i), vec2f(m[p.src + 2u * i], m[p.src + 2u * i + 1u]), p.a, p.b);
+  let result = check(place(i), p.src, false);
   m[p.dst + 2u * i] = result.x;
   m[p.dst + 2u * i + 1u] = result.y;
 }
@@ -267,6 +270,84 @@ fn place(i: u32) -> vec2f { return vec2f(f32(i % p.w), f32(i / p.w)); }
   if (sum.x * 100.0 > f32(p.nw * p.n) && sum.y * 100.0 > f32(p.nh) * sum.x) { m[p.gate - 1u] = ${STOPPED}.0; }
 }
 
+// Whether to look further: more than nw% of the picture changed and nh% of that has no match. ch: where to say so.
+@compute @workgroup_size(1) fn wanting() {
+  m[p.ch] = ${STOPPED}.0;
+  if (stopped()) { return; }
+  var sum = vec2f(0.0);
+  for (var y = 0u; y < p.h; y++) { sum += vec2f(m[p.src + 2u * y], m[p.src + 2u * y + 1u]); }
+  if (sum.x * 100.0 > f32(p.nw * p.n) && sum.y * 100.0 > f32(p.nh) * sum.x) { m[p.ch] = ${SEARCHING}.0; }
+}
+
+/**
+ * A camera is the motion of the picture as a whole: the shift of its middle to picture b, and size times cos and sin of the turn.
+ */
+fn seen(camera: vec4f, at: vec2f) -> vec2f {
+  let c = 0.5 * vec2f(f32(p.w - 1u), f32(p.h - 1u));
+  let d = at - c;
+  return c + camera.xy + vec2f(camera.z * d.x - camera.w * d.y, camera.w * d.x + camera.z * d.y);
+}
+fn camera(base: u32) -> vec4f { return vec4f(m[base], m[base + 1u], m[base + 2u], m[base + 3u]); }
+// dir: 0 all shifts and sizes, 1 around the camera at src in steps of f
+fn candidate(i: u32) -> vec4f {
+  if (p.dir == 0u) {
+    let size = exp2(f32(i32(i / (p.nw * p.nh)) - ${ZOOMS >> 1}) * ${(2 * ZOOM_RANGE / (ZOOMS - 1)).toFixed(6)});
+    let shift = vec2f(f32(i % p.nw), f32(i / p.nw % p.nh)) - 0.5 * vec2f(f32(p.nw - 1u), f32(p.nh - 1u));
+    return vec4f(shift * p.f, size, 0.0);
+  }
+  let near = camera(p.src);
+  let k = vec4f(f32(i % 3u), f32(i / 3u % 3u), f32(i / 9u % 3u), f32(i / 27u % 3u)) - 1.0;
+  return near + k * p.f * vec4f(1.0, 1.0, vec2f(2.0 / f32(p.w)));
+}
+@compute @workgroup_size(64) fn guess(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= p.n || stopped()) { return; }
+  let candidate = candidate(id.x);
+  var sum = 0.0;
+  for (var y = 0u; y < p.h; y += 2u) { // every fourth place says enough
+    for (var x = y / 2u % 2u; x < p.w; x += 2u) {
+      let i = y * p.w + x;
+      let q = seen(candidate, vec2f(f32(x), f32(y)));
+      var e = abs(m[p.a + i] - m[p.b + i]);
+      if (all(q >= vec2f(0.0)) && all(q <= vec2f(f32(p.w - 1u), f32(p.h - 1u)))) { e = abs(m[p.a + i] - lerp4(p.b, p.w, p.h, q, 1u, 0u)); }
+      sum += sqrt(e);
+    }
+  }
+  m[p.dst + id.x] = sum;
+}
+// dst: the best camera, what is left of the differences standing still, and with it
+@compute @workgroup_size(1) fn choose() {
+  if (stopped()) { return; }
+  var best = 0u;
+  for (var i = 1u; i < p.n; i++) { if (m[p.a + i] < m[p.a + best]) { best = i; } }
+  let found = candidate(best);
+  for (var c = 0u; c < 4u; c++) { m[p.dst + c] = found[c]; }
+  m[p.dst + 4u + p.dir] = m[p.a + select(p.n / 2u, best, p.dir == 1u)];
+}
+fn differs(i: vec2i, q: vec2f) -> f32 {
+  if (!(all(q >= vec2f(0.0)) && all(q <= vec2f(f32(p.w - 1u), f32(p.h - 1u))))) { return 4e3; }
+  let at = vec2u(clamp(i, vec2i(0), vec2i(i32(p.w) - 1, i32(p.h) - 1)));
+  let d = m[p.a + at.y * p.w + at.x] - lerp4(p.b, p.w, p.h, q, 1u, 0u);
+  return d * d;
+}
+// Takes over the motion of the picture as a whole, where the own one is not clearly better.
+@compute @workgroup_size(64) fn follow(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= p.n || stopped()) { return; }
+  if (m[p.src + 5u] > 0.95 * m[p.src + 4u]) { return; } // hardly better than standing still
+  let at = place(i);
+  let whole = camera(p.src);
+  let v = seen(whole, at) - at;
+  let own = vec2f(m[p.dst + 2u * i], m[p.dst + 2u * i + 1u]);
+  var errors = vec2f(0.0); // of the own motion, and of the camera's
+  for (var k = 0; k < 9; k++) {
+    let d = vec2i(k % 3, k / 3) - 1;
+    let q = at + vec2f(d);
+    errors += vec2f(differs(vec2i(q), q + own), differs(vec2i(q), seen(whole, q)));
+  }
+  if (errors.x * 2.0 + 9.0 < errors.y) { return; }
+  m[p.dst + 2u * i] = v.x;
+  m[p.dst + 2u * i + 1u] = v.y;
+}
 // The motion to draw with. a: picture, b: the next one, src: vectors, k: trust, nw: vectors of the next one,
 // ch: its slot, dir: 1 without a picture before, 2 without one after.
 @compute @workgroup_size(64) fn pick(@builtin(global_invocation_id) id: vec3u) {
@@ -283,8 +364,7 @@ fn place(i: u32) -> vec2f { return vec2f(f32(i % p.w), f32(i / p.w)); }
     }
     if (missing > 0.0 && p.dir != 2u && m[p.ch] == ${SEARCHING}.0) {
       let at = place(i);
-      let next = vector(p.nw, at - vector(p.nw, at)); // where this place went
-      v += missing * check(at, -next, p.a, p.b).x * next;
+      v += missing * check(at, p.nw, true).x * came(p.nw, at);
     }
   }
   m[p.dst + 2u * i] = v.x;
@@ -342,14 +422,14 @@ fn motion(q: vec2f) -> vec2f {
 }
 `;
 
-const ENTRY_POINTS = ["grey", "blur", "resize", "subtract", "scale", "gradient", "residual", "solve", "sweep", "edges", "probe", "probed", "trust", "gate", "gated", "pick"];
+const ENTRY_POINTS = ["grey", "blur", "resize", "subtract", "scale", "gradient", "residual", "solve", "sweep", "edges", "probe", "probed", "trust", "gate", "gated", "wanting", "guess", "choose", "follow", "pick"];
 
 /** The list of dispatches for one frame size, and where the resulting vectors are. */
-function planField(width, height) {
-  let top = SLOTS; // after the states of the searches
+function planField(width, height, sensitivity, detail) {
+  let top = 2 * SLOTS; // after the states of the searches
   const alloc = (n) => { const at = top; top += n; return at; };
-  const iw = Math.max(6, Math.floor(width / ANALYSIS_DIVISOR));
-  const ih = Math.max(6, Math.floor(height / ANALYSIS_DIVISOR));
+  const iw = Math.max(6, Math.floor(width / detail));
+  const ih = Math.max(6, Math.floor(height / detail));
   const slots = (make) => Array.from({ length: SLOTS }, (_, slot) => make(slot));
   const levels = [];
   for (let w = Math.max(3, iw >> 1), h = Math.max(3, ih >> 1); w >= 3 && h >= 3; w >>= 1, h >>= 1) {
@@ -358,11 +438,11 @@ function planField(width, height) {
   const full = iw * ih, n0 = levels[0].w * levels[0].h;
   const temp = alloc(Math.max(full, 3 * n0)), work = alloc(full), low = alloc(full);
   const grad = alloc(2 * n0), tensor = alloc(3 * n0), b = alloc(2 * n0);
+  const shifts = { nw: 2 * Math.round(levels[0].w * REACH / 2) + 1, nh: 2 * Math.round(levels[0].h * REACH / 2) + 1 };
+  const guesses = alloc(ZOOMS * shifts.nw * shifts.nh), camera = alloc(6);
   const temporary = alloc(2 * n0), field = alloc(2 * n0);
   const vectors = slots(() => alloc(2 * n0)), trusted = slots(() => alloc(2 * n0));
-  // A cut is known from a coarse level: finer ones would only look for matches that do not exist.
-  const early = Math.min(2, levels.length - 1);
-  for (const level of new Set([levels[0], levels[early]])) level.grey = slots(() => alloc(level.w * level.h));
+  levels[0].grey = slots(() => alloc(n0));
 
   let list, gate = 0;
   const run = (kernel, params, groups) => list.push({ kernel, params: { gate, ...params }, groups: groups ?? Math.ceil(params.n / 64) });
@@ -387,7 +467,7 @@ function planField(width, height) {
     return list;
   });
 
-  const depth = Math.max(0, levels.length + 2 * Math.log2(SENSITIVITY));
+  const depth = Math.max(0, levels.length + 2 * Math.log2(sensitivity));
   const start = Math.min(levels.length - 1, Math.floor(depth));
   const fraction = depth >= levels.length ? 1 : depth - start;
   const fields = slots((slot) => {
@@ -399,13 +479,26 @@ function planField(width, height) {
     run("probed", { src: work, h: base.h }, 1);
     // The vectors change places at every level and end where the drawing looks for them.
     let vec = start % 2 ? temporary : vectors[slot], old = start % 2 ? vectors[slot] : temporary;
-    const verify = ({ w, h, grey }, area, lost) => {
+    const verify = ({ w, h, grey }, kernel, area, lost, ch) => {
       run("trust", { a: grey[slot], b: grey[before], src: vec, dst: trusted[slot], w, h, n: w * h });
       run("gate", { src: trusted[slot], dst: work, w, h }, Math.ceil(h / 16));
-      run("gated", { src: work, h, n: w * h, nw: area, nh: lost }, 1);
+      run(kernel, { src: work, h, n: w * h, nw: area, nh: lost, ch }, 1);
+    };
+    const sweeps = ({ w, h, image }) => {
+      for (let dir = 0; dir < 4; dir++) {
+        run("sweep", { a: image[slot], b: image[before], dst: vec, w, h, dir }, Math.ceil(((dir < 2 ? h : w) - 2) / 32));
+      }
+      run("edges", { dst: vec, w, h }, 1);
+    };
+    const refine = ({ w, h, image }) => {
+      const n = w * h;
+      run("residual", { a: image[slot], b: image[before], src: vec, dst: b, nw: grad, w, h, n });
+      blur(b, b, w, h, 2, G7);
+      run("solve", { a: tensor, b, dst: vec, n });
+      blur(vec, vec, w, h, 2, G5);
     };
     for (let l = start; l >= 0; l--) {
-      const { w, h, image } = levels[l];
+      const level = levels[l], { w, h, image } = level;
       const n = w * h, a = image[slot], prev = image[before];
       if (l === start) {
         run("scale", { dst: vec, n: 2 * n, f: 0 });
@@ -414,26 +507,33 @@ function planField(width, height) {
         [vec, old] = [old, vec];
         run("resize", { src: old, dst: vec, w: from.w, h: from.h, nw: w, nh: h, ch: 2, vec: 1, n: 2 * n });
       }
-      const sweeps = () => {
-        for (let dir = 0; dir < 4; dir++) {
-          run("sweep", { a, b: prev, dst: vec, w, h, dir }, Math.ceil(((dir < 2 ? h : w) - 2) / 32));
-        }
-        run("edges", { dst: vec, w, h }, 1);
-      };
       run("gradient", { a, dst: grad, b: tensor, w, h, n });
       blur(tensor, tensor, w, h, 3, G7);
       for (let i = 0; i < 3; i++) {
-        run("residual", { a, b: prev, src: vec, dst: b, nw: grad, w, h, n });
-        blur(b, b, w, h, 2, G7);
-        run("solve", { a: tensor, b, dst: vec, n });
-        blur(vec, vec, w, h, 2, G5);
-        if (l === 0 && i === 1) sweeps();
+        refine(level);
+        if (l === 0 && i === 1) sweeps(level);
       }
-      if (l !== 0) sweeps();
+      if (l !== 0) sweeps(level);
       if (l === start) run("scale", { dst: vec, n: 2 * n, f: fraction });
-      if (l === early && l > 0) verify(levels[l], 50, 75);
     }
-    verify(base, 25, 55);
+    // Steps too large to follow piece by piece look like a cut, until the picture as a whole is tried.
+    verify(base, "wanting", 5, 25, SLOTS + slot);
+    gate = 1 + SLOTS + slot;
+    {
+      const { w, h, grey } = base, pictures = { a: grey[slot], b: grey[before], w, h };
+      const look = (params) => {
+        run("guess", { ...pictures, ...shifts, ...params, src: camera, dst: guesses });
+        run("choose", { ...shifts, ...params, w, h, a: guesses, src: camera, dst: camera }, 1);
+      };
+      look({ dir: 0, f: 2, n: ZOOMS * shifts.nw * shifts.nh });
+      for (const f of FINE) look({ dir: 1, f, n: 81 });
+      run("follow", { ...pictures, src: camera, dst: vec, n: w * h });
+      refine(base);
+      sweeps(base);
+      refine(base);
+    }
+    gate = slot + 1;
+    verify(base, "gated", 25, 55);
     gate = 0;
     return list;
   });
@@ -447,8 +547,11 @@ function planField(width, height) {
   return { size: top, pyramids, fields, picks, field: { src: field, w: levels[0].w, h: levels[0].h } };
 }
 
-/** Takes stage pictures, writes blurred frames to `canvas`. `amount` 0 turns the blur off. */
-export async function createPostProcessor(canvas, { width, height, amount }) {
+/**
+ * Takes stage pictures, writes blurred frames to `canvas`. `amount` 0 turns the blur off. `sensitivity`: how large a motion is
+ * followed piece by piece. `detail`: motion is looked for in a picture this many times smaller.
+ */
+export async function createPostProcessor(canvas, { width, height, amount, sensitivity = 0.7, detail = 8 }) {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) throw Object.assign(new Error("WebGPU is not available"), { code: "no-webgpu" });
   const device = await adapter.requestDevice();
@@ -456,7 +559,7 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
   device.addEventListener("uncapturederror", (e) => { failure ||= e.error; });
   device.lost.then((info) => { failure ||= new Error(`GPU device lost: ${info.message}`); });
 
-  const plan = planField(width, height);
+  const plan = planField(width, height, sensitivity, detail);
   const layout = device.createBindGroupLayout({
     entries: [
       { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { hasDynamicOffset: true } },
@@ -475,7 +578,7 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
   });
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
-  context.configure({ device, format, alphaMode: "opaque" });
+  context.configure({ device, format, alphaMode: "opaque", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 
   const compute = device.createShaderModule({ code: COMPUTE });
   const render = device.createShaderModule({ code: RENDER });
@@ -541,7 +644,8 @@ export async function createPostProcessor(canvas, { width, height, amount }) {
 
   return {
     device,
-    info: adapter.info,
+    /** What was drawn last, in the same task only. */
+    picture: () => context.getCurrentTexture(),
     /** Copies picture `frame` of the stage, centred: cut where it is larger, black where smaller. */
     capture(source, frame) {
       if (failure) throw failure;

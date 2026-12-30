@@ -14,7 +14,7 @@ export function buildChromiumArgs({ gpuBackend = "auto", sandbox = true } = {}) 
   if (gpuBackend === "egl") {
     args.push("--use-gl=angle", "--use-angle=gl-egl");
   } else if (gpuBackend === "vulkan") {
-    args.push("--use-gl=angle", "--use-angle=vulkan", "--enable-features=Vulkan");
+    args.push("--use-gl=angle", "--use-angle=vulkan");
   } else if (gpuBackend === "metal") {
     args.push("--use-gl=angle", "--use-angle=metal");
   } else if (gpuBackend === "gl") {
@@ -24,14 +24,11 @@ export function buildChromiumArgs({ gpuBackend = "auto", sandbox = true } = {}) 
   } else if (process.platform === "darwin") {
     args.push("--use-gl=angle", "--use-angle=metal");
   } else if (process.platform === "linux") {
-    args.push("--use-gl=angle", "--use-angle=gl-egl");
+    args.push("--use-gl=angle", "--use-angle=vulkan");
   }
+  // Motion blur and the way frames leave the page need WebGPU, which Chromium on Linux only has when asked for.
+  if (process.platform === "linux") args.push("--enable-unsafe-webgpu", "--enable-features=Vulkan", "--disable-vulkan-surface");
   return args;
-}
-
-export function isSoftwareWebGLRenderer(rendererString) {
-  if (!rendererString) return true;
-  return /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|basic\s+render\s+driver/i.test(rendererString);
 }
 
 export async function launchRenderBrowser({

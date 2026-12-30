@@ -18,19 +18,19 @@ Usage: simplerender <url|id|file.sb3> [options]
 
 Takes projects from scratch.mit.edu and share.turbowarp.org (Placeholder).
 Render Scratch intros to video on this computer, or on a Google Colab GPU with --colab.
-Defaults: 1920x1080 (HD), 60fps, ZSMB motion blur ON, auto main-intro detection,
+Defaults: 1920x1080 (HD), up to 60fps, ZSMB motion blur ON, auto main-intro detection,
 virtualized timer & 'days since 2000'.
 
 Options:
-  -o, --out <path>             Output .mp4 path (default: ./<id>_<title>_<res><fps>[_zsmb].mp4)
+  -o, --out <path>             Output .mp4 path (default: ./<id>_<title>_<res>[<fps>][_zsmb].mp4)
   --out-dir <dir>              Output directory when -o is omitted (default: current directory)
   --720p | --1080p | --4k      Resolution preset (default: --1080p)
   --width <px> --height <px>   Custom output resolution
-  --fps <n>                    Frame rate (default: 60)
+  --fps <auto|n>               Frame rate (default: auto = what the intro was made for, up to 60)
   --no-blur                    Disable ZSMB motion blur
   --blur-amount <0..1>         ZSMB strength (default: 0.5)
   --blur-sensitivity <0..1>    ZSMB sensitivity (default: 0.7)
-  --blur-quality <n>           ZSMB analysis quality (default: 1)
+  --blur-quality <n>           ZSMB analysis quality, 0 (finest) to 3 (default: 1)
   --fit <auto|crop|contain|cover|native> Stage scaling (default: auto = cut black bars to 16:9, keep 4:3 intros whole)
   --bg <original|green|#hex>   Stage background replacement (default: original)
   --sound <name>               Force specific sound track name
@@ -52,7 +52,7 @@ Options:
   --no-cache                   Re-download .sb3 instead of using ~/.cache/simplerender
   -h, --help                   Show this help
 
-Optional engines (GPL-3.0, downloaded on first use; TurboWarp still detects the intro):
+Optional engines (GPL-3.0, downloaded on first use):
   --fastwarp, --fw             Render with FastWarp
   --ttw                        Render with TurboTurboWarp
 
@@ -70,7 +70,7 @@ OUT_PATH=""
 OUT_DIR="."
 WIDTH=1920
 HEIGHT=1080
-FPS=60
+FPS=auto
 BLUR=1
 FIT="auto"
 BG="original"
@@ -177,7 +177,7 @@ if [ -z "$SRC" ]; then
   exit 2
 fi
 
-for tool in node ffmpeg python3 zip unzip; do
+for tool in node ffmpeg python3; do
   [ "$COLAB" = 1 ] && [ "$tool" != python3 ] && continue
   command -v "$tool" >/dev/null || { echo "Error: '$tool' is not installed" >&2; exit 1; }
 done
@@ -251,8 +251,10 @@ if [ "$SCOUT_ONLY" != "1" ] && [ -z "$OUT_PATH" ]; then
   [ "$WIDTH" = "3840" ] && [ "$HEIGHT" = "2160" ] && RES_TAG="4K"
   BLUR_TAG=""
   [ "$BLUR" = "1" ] && BLUR_TAG="_zsmb"
+  FPS_TAG="$FPS"
+  [ "$FPS" = auto ] && FPS_TAG=""
   mkdir -p "$OUT_DIR"
-  OUT_PATH="${OUT_DIR%/}/${DEFAULT_STEM}_${RES_TAG}${FPS}${BLUR_TAG}.mp4"
+  OUT_PATH="${OUT_DIR%/}/${DEFAULT_STEM}_${RES_TAG}${FPS_TAG}${BLUR_TAG}.mp4"
 fi
 
 run_local() {
@@ -326,7 +328,7 @@ fi
 # 4. Package renderer source and build remote boot + run scripts
 REMOTE_DIR="/content/simplerender"
 # npm checks the lockfile against every workspace, so their package.json files go along.
-PACKAGE_FILES=(-C "$ROOT" package.json package-lock.json apps/web/package.json packages/{core,cli,engines}/package.json packages/{core,cli}/src packages/cli/bin)
+PACKAGE_FILES=(-C "$ROOT" package.json package-lock.json apps/web/package.json packages/{core,renderer,cli,engines}/package.json packages/{core,renderer,cli}/src packages/cli/bin)
 if [ -n "$ENGINE" ]; then
   PACKAGE_FILES+=("packages/engines/$ENGINE/adapter.js" -C "$CACHE_DIR/engines" "$ENGINE/web" "$ENGINE/dist")
 fi
@@ -367,7 +369,7 @@ BOOT
   else
     printf 'AUTO_WORKERS=%q\n' "$WORKERS"
   fi
-  printf 'node packages/cli/src/render.js --sb3 /content/simplerender/project.sb3 --gpu-backend egl --width %q --height %q --fps %q --fit %q --bg %q --workers "$AUTO_WORKERS" --stats-out /content/simplerender/stats.json' \
+  printf 'node packages/cli/src/render.js --sb3 /content/simplerender/project.sb3 --gpu-backend vulkan --width %q --height %q --fps %q --fit %q --bg %q --workers "$AUTO_WORKERS" --stats-out /content/simplerender/stats.json' \
     "$WIDTH" "$HEIGHT" "$FPS" "$FIT" "$BG"
   if [ "$BLUR" = "1" ]; then
     printf ' --blur'

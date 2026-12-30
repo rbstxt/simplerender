@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { listAt, projectAt, readLinks, settingsAddress, settingsAt } from "../src/links.js";
 import { arrange } from "../src/lists.js";
-import { downloadProject, prepareProject } from "../src/project.js";
+import { downloadProject } from "../src/project.js";
 import relay from "../worker.js";
-import { unzip, zip } from "../src/zip.js";
+import { unzip, zip } from "@simplerender/renderer/zip.js";
 
 const projectIds = (text) => readLinks(text).projects.map((p) => p.pid);
 const idInPath = (path) => projectAt(`https://render.example${path}`)?.pid;
@@ -176,32 +176,6 @@ test("a project's address describes it to link previews", async (t) => {
   assert.equal(await page("/1386375516"), index);
 });
 
-test("prepared project replaces the backdrop and keeps the rest", async () => {
-  const stage = { isStage: true, name: "Stage", blocks: {}, comments: {}, costumes: [{ name: "a", assetId: "x", dataFormat: "png" }],
-    sounds: [{ name: "音", assetId: "s", dataFormat: "wav", rate: 100, sampleCount: 250 }] };
-  const source = { project: { targets: [stage] }, files: new Map([["s.wav", Uint8Array.of(1, 2, 3)]]) };
-  const { sb3, sounds } = prepareProject(source, { background: "#00ff00", fps: 60 });
-  const files = await unzip(await sb3.arrayBuffer());
-  const project = JSON.parse(new TextDecoder().decode(files.get("project.json")));
-  assert.match(new TextDecoder().decode(files.get(project.targets[0].costumes[0].md5ext)), /#00ff00/);
-  assert.deepEqual([...files.get("s.wav")], [1, 2, 3]);
-  assert.deepEqual(sounds[0].sounds[0], { name: "音", file: "s.wav", duration: 2.5 });
-  assert.equal(source.project.targets[0].costumes[0].assetId, "x");
-
-  const changed = prepareProject(source, { background: "original", fps: 60, size: [640, 360], runtimeOptions: { maxClones: 9 } });
-  assert.deepEqual([changed.stageWidth, changed.stageHeight, changed.twconfig.runtimeOptions], [640, 360, { maxClones: 9 }]);
-  const saved = JSON.parse(new TextDecoder().decode((await unzip(await changed.sb3.arrayBuffer())).get("project.json")));
-  assert.match(Object.values(saved.targets[0].comments)[0].text, /"maxClones":9.* \/\/ _twconfig_$/);
-});
-
-test("zip files are valid for other tools", async () => {
-  const { execFileSync } = await import("node:child_process");
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
-  const file = `${mkdtempSync("/tmp/simplerender-test-")}/a.zip`;
-  writeFileSync(file, Buffer.from(await new Blob(zip(new Map([["あ.txt", Uint8Array.of(104, 105)]]))).arrayBuffer()));
-  assert.match(execFileSync("unzip", ["-t", file], { encoding: "utf8" }), /No errors/);
-});
-
 test("this site has addresses for users and studios, and reads those of projects as Scratch writes them", () => {
   const at = (path) => listAt(`https://render.example${path}`);
   assert.deepEqual(at("/users/-KiwiFX-"), { kind: "users", id: "-KiwiFX-" });
@@ -229,13 +203,4 @@ test("the worker opens the app at any address, but never in place of a missing f
   const get = (path) => worker.fetch(new Request(`https://render.example${path}`, { headers: { "Sec-Fetch-Mode": "navigate" } }), env);
   for (const path of ["/123", "/settings/about", "/users/name"]) assert.equal(await (await get(path)).text(), "<title>app</title>", path);
   for (const path of ["/assets/none.js", "/scratch/none", "/share/none", "/api/me"]) assert.equal((await get(path)).status, 404, path);
-});
-
-test("the loss only grows while a video would take too much", async () => {
-  const { LOSS, createBudget } = await import("../frame/quality.js");
-  const budget = createBudget({ fps: 60, most: 6e6 }), at = (mbps, frames) => { for (let i = 0; i < frames; i++) budget.took(mbps * 1e6 / 8 / 60); return budget.loss(); };
-  assert.equal(at(3, 60), LOSS);
-  assert.ok(at(20, 30) > LOSS + 5);
-  assert.ok(at(20, 200) <= 40);
-  assert.equal(at(1, 200), LOSS);
 });

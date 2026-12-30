@@ -162,7 +162,7 @@ export async function load(config, time) {
     };
     if (config.isGray) hideGrays(this.costumes, config.isGray);
   };
-  const blob = await (await fetch(config.projectUrl || "/__scratch/project.sb3")).blob();
+  const blob = await (await fetch(config.projectUrl)).blob();
   const {runtime, info, missing} = await loadSB3File(blob, {
     renderer,
     audio: new LoggedAudio({headless: true, now}, config.onSound),

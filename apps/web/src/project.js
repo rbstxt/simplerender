@@ -1,5 +1,6 @@
-import { autoPatchEngineClock, inspectProjectFeatures, readTwConfig, solidBackdropSvg } from "@simplerender/core/project.js";
-import { unzip, zip } from "./zip.js";
+/** Gets projects from Scratch, Placeholder, links and files. */
+import * as sb3 from "@simplerender/renderer/project.js";
+import { unzip } from "@simplerender/renderer/zip.js";
 
 /** `key`: what to tell the visitor, in locales/*.json. */
 export class UserError extends Error {
@@ -8,9 +9,6 @@ export class UserError extends Error {
     this.say = { key, values };
   }
 }
-
-const assetName = (a) => a.md5ext || `${a.assetId}.${a.dataFormat}`;
-const assetsOf = (project) => new Set(project.targets.flatMap((t) => [...t.costumes, ...t.sounds]).map(assetName));
 
 async function get(url, signal, tries = 3) {
   for (let i = 1, waits = 0; ; i++) {
@@ -30,16 +28,8 @@ async function get(url, signal, tries = 3) {
   }
 }
 
-function parse(bytes) {
-  let project;
-  try {
-    project = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new UserError("error.format");
-  }
-  if (!project.targets) throw new UserError("error.format");
-  return project;
-}
+const PROBLEMS = { "not-sb3": "error.notSb3", "no-json": "error.noJson", format: "error.format" };
+const explain = (error) => { throw PROBLEMS[error.code] ? new UserError(PROBLEMS[error.code]) : error; };
 
 /** Projects on Placeholder (share.turbowarp.org) have a UUID, those on Scratch a number. */
 export const isShare = (id) => id.includes("-");
@@ -109,9 +99,10 @@ export async function downloadProject({ pid, url, token }, { signal, onMeta, onP
   const zipped = new Uint8Array(buffer, 0, 2).join() === "80,75";
   const files = zipped ? await unzip(buffer) : new Map([["project.json", new Uint8Array(buffer)]]);
   if (!files.has("project.json")) throw new UserError("error.notProject");
-  const project = parse(files.get("project.json"));
+  let project;
+  try { project = sb3.parseProject(files.get("project.json")); } catch (error) { explain(error); }
 
-  const wanted = [...assetsOf(project)].filter((name) => !files.has(name));
+  const wanted = [...sb3.assetsOf(project)].filter((name) => !files.has(name));
   const total = wanted.length;
   const missing = [];
   let done = 0;
@@ -127,49 +118,4 @@ export async function downloadProject({ pid, url, token }, { signal, onMeta, onP
   return { project, files, missing };
 }
 
-export async function openProject(file) {
-  let files;
-  try {
-    files = await unzip(await file.arrayBuffer());
-  } catch {
-    throw new UserError("error.notSb3");
-  }
-  if (!files.has("project.json")) throw new UserError("error.noJson");
-  const project = parse(files.get("project.json"));
-  return { project, files, missing: [...assetsOf(project)].filter((name) => !files.has(name)) };
-}
-
-/** Builds the .sb3 given to the engines, with the backdrop replaced when `background` is a color. `size`, `runtimeOptions`: instead of the project's own. */
-export function prepareProject({ project: original, files: originals }, { background, fps, size, runtimeOptions }) {
-  const project = structuredClone(original);
-  const files = new Map(originals);
-  const twconfig = readTwConfig(project);
-  const stage = project.targets.find((t) => t.isStage);
-  if (size || runtimeOptions) {
-    if (size) [twconfig.width, twconfig.height] = size;
-    if (runtimeOptions) twconfig.runtimeOptions = { ...twconfig.runtimeOptions, ...runtimeOptions };
-    // Engines read the first one, so it takes the place of the project's own.
-    const others = Object.entries(stage.comments ?? {}).filter(([, c]) => !String(c?.text).includes(" // _twconfig_"));
-    stage.comments = Object.fromEntries([...others, ["simplerender", {
-      blockId: null, x: 0, y: 0, width: 350, height: 170, minimized: true, text: `${JSON.stringify(twconfig)} // _twconfig_`,
-    }]]);
-  }
-  const stageWidth = Number(twconfig.width) || 480;
-  const stageHeight = Number(twconfig.height) || 360;
-  autoPatchEngineClock(project, fps);
-  if (background !== "original") {
-    const assetId = background.slice(1).padStart(32, "0");
-    files.set(`${assetId}.svg`, new TextEncoder().encode(solidBackdropSvg(background, stageWidth, stageHeight)));
-    stage.costumes = stage.costumes.map(({ name }) => ({
-      name, assetId, md5ext: `${assetId}.svg`, dataFormat: "svg", bitmapResolution: 1,
-      rotationCenterX: stageWidth / 2, rotationCenterY: stageHeight / 2,
-    }));
-  }
-  files.set("project.json", new TextEncoder().encode(JSON.stringify(project)));
-  const sounds = project.targets.map((t) => ({
-    name: t.name,
-    sounds: t.sounds.map((s) => ({ name: s.name, file: assetName(s), duration: s.rate ? s.sampleCount / s.rate : 0 })),
-  }));
-  const { readsPixels, readsColors } = inspectProjectFeatures(project);
-  return { sb3: new Blob(zip(files)), readsPixels, readsColors, twconfig, stageWidth, stageHeight, sounds };
-}
+export const openProject = async (file) => sb3.openProject(await file.arrayBuffer()).catch(explain);

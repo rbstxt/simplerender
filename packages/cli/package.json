@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@simplerender/core": "1.0.0",
+    "@simplerender/renderer": "1.0.0",
     "playwright": "1.66.1"
   }
 }

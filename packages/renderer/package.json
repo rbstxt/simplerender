@@ -1,0 +1,15 @@
+{
+  "name": "@simplerender/renderer",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Turns a Scratch project into video frames, in any browser: used by the web app and by the command",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@simplerender/core": "1.0.0",
+    "mediabunny": "^1.66.8"
+  }
+}

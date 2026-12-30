@@ -1,9 +1,9 @@
 /**
  * Runs one job in a sandboxed frame: `scout` lists what a project plays, `render` makes the video.
+ * See runFrame in ../render.js.
  * The page that opened the frame sends one message with a port and discards the frame afterwards.
  */
-import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo } from "mediabunny";
-import { LOSS, createBudget } from "./quality.js";
+import "./svg-sandbox.js";
 import { SKIP_SPRITE_RE, soundKind } from "@simplerender/core/intro.js";
 import { createLookout } from "@simplerender/core/bars.js";
 import { mixSounds } from "@simplerender/core/sound.js";
@@ -19,6 +19,7 @@ const SCOUT_WALL_MS = 35000;
 const SCOUT_FOUND_WALL_MS = 15000; // enough once a main track is known: the rest only refines it
 const SILENT_END_SECONDS = 10; // nothing follows an intro after such a pause
 const LOAD_MS = 90000;
+const LEAD = 8;
 
 // The engines fetch their own files by absolute path.
 let engineBase = "";
@@ -58,10 +59,10 @@ async function gpuIdle(gl) {
 async function openEngine(job, onSound, onPenClear) {
   let ms = 0;
   const config = {
-    ...job.config,
     days2000Offset: DEFAULT_DAYS2000_OFFSET,
     randomSeed: 12345,
     maxTextureDimension: 6144,
+    ...job.config,
     projectUrl: URL.createObjectURL(new Blob([job.sb3])),
     onSound: (e) => onSound(e, ms),
     onPenClear: () => onPenClear?.(ms),
@@ -84,15 +85,17 @@ async function openEngine(job, onSound, onPenClear) {
     ? await import("./turbowarp.js")
     : await import(/* @vite-ignore */ new URL(`${engineBase}/adapter.js`, location.href).href);
   const { player, webglRenderer } = await load(config, () => projectTime(ms));
+  if (/swiftshader|llvmpipe|softpipe|basic render/i.test(webglRenderer)) job.progress({ software: true });
   const gl = player.canvas.getContext("webgl2");
-  let next = 0, last = performance.now(), picture;
+  let next = 0, started = false, last = performance.now(), picture;
   const run = async (now) => {
     ms = now;
     await player.step();
     if (player.error) throw player.error;
   };
   const stepTo = async (step) => {
-    if (next === 0) player.greenFlag();
+    if (!started) player.greenFlag();
+    started = true;
     while (next <= step) {
       await run(next++ * 1000 / fps);
       // Steps that are not captured still draw the pen. Without waits those commands pile up in
@@ -114,6 +117,11 @@ async function openEngine(job, onSound, onPenClear) {
     /** For an engine that was loaded before it was known what to draw. */
     set penFrom(value) { config.penFrom = value; },
     stepTo,
+    /** Leaves out the steps before `step`, for projects that draw only by the clock. */
+    async jump(step) {
+      await stepTo(0);
+      next = Math.max(next, step);
+    },
     /** For a shot of planShots. */
     async show({ at, alone }) {
       if (!alone) return stepTo(Math.round(at * fps));
@@ -155,7 +163,7 @@ async function scout(job) {
   const lookout = createLookout(engine, { fps, width: job.config.stageWidth, height: job.config.stageHeight });
   const pace = job.pace ? createPace(fps) : null;
   let step = 0;
-  for (; step <= SCOUT_SECONDS * fps; step++) {
+  for (; step <= (job.horizon ?? SCOUT_SECONDS) * fps; step++) {
     lookout.before(step);
     await engine.stepTo(step);
     lookout.after(step);
@@ -177,55 +185,31 @@ async function scout(job) {
   return { events, penClears, looks: lookout.looks, pace: pace?.result(step), simulatedSec: step / fps, wallMs: performance.now() - started };
 }
 
-async function openOutput(canvas, job) {
-  const { fps, config: { outWidth, outHeight } } = job;
-  const most = Math.round(outWidth * outHeight * fps * 0.16);
-  // The bitrate is for encoders that know nothing else.
-  const quality = new Quality({ quantizer: LOSS, bitrate: Math.round(most * 0.75), bitrateMode: "variable" });
-  const budget = createBudget({ fps, most: most * 2 });
-  const video = { quality, width: outWidth, height: outHeight, hardwareAcceleration: "prefer-hardware" };
-  if (!await canEncodeVideo("avc", video)) delete video.hardwareAcceleration;
-  if (!await canEncodeVideo("avc", video)) {
-    throw Object.assign(new Error(`H.264 ${outWidth}x${outHeight} is not supported`), { code: "no-encoder" });
-  }
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
-  const picture = new CanvasSource(canvas, {
-    codec: "avc", quality, keyFrameInterval: 2, latencyMode: "quality", hardwareAcceleration: video.hardwareAcceleration,
-    onEncodedPacket: (packet) => budget.took(packet.byteLength),
-  });
-  output.addVideoTrack(picture, { frameRate: fps });
-  let sound = null;
-  if (job.sounds.some((t) => t.sounds.length)) {
-    const high = new Quality({ bitrate: 256000 });
-    const codec = await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 48000, quality: high }) ? "aac" : "opus";
-    sound = new AudioBufferSource({ codec, quality: high });
-    output.addAudioTrack(sound);
-  }
-  await output.start();
-  return { output, picture, sound, budget };
-}
-
 async function render(job) {
   const { outWidth, outHeight } = job.config;
-  const canvas = document.getElementById("out");
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  canvas.style.cssText = "display:block;width:100%;height:100%;object-fit:contain";
   canvas.width = outWidth;
   canvas.height = outHeight;
   const heard = [];
   const [engine, post] = await Promise.all([
     loadEngine(job, (e, tMs) => heard.push({ ...e, at: tMs / 1000 })),
-    createPostProcessor(canvas, { width: outWidth, height: outHeight, amount: job.blur }),
+    createPostProcessor(canvas, { width: outWidth, height: outHeight, amount: job.blur, sensitivity: job.sensitivity, detail: job.detail }),
   ]);
-  if (/swiftshader|llvmpipe|basic render/i.test(engine.webglRenderer)) job.progress({ software: true });
   if (job.rest) {
     Object.assign(job, await job.rest);
     engine.penFrom = job.penFrom;
   }
-  const { output, picture, sound, budget } = await openOutput(canvas, job);
   const { fps, shots } = job; // from planShots
-  const total = shots.reduce((n, s) => n + s.hold, 0);
+  const total = shots.reduce((n, s) => n + s.hold, 0), { from, to } = job.part ?? { from: 0, to: total };
+  const { openOutput } = await (job.output?.url ? import("./raw.js") : import("./mp4.js"));
+  const output = await openOutput({ canvas, post, width: outWidth, height: outHeight, fps, hasSound: job.sounds.some((t) => t.sounds.length), ...job.output });
 
   const holds = []; // for how many frames each picture is shown
-  let next = 0;
+  let next = 0, done = 0;
+  // A part starts some pictures early, which tell how the first one moves.
+  while (next < shots.length && done + shots[next].hold <= from - LEAD) done += shots[next++].hold;
+  if (job.jump) await engine.jump(Math.round(shots[next].at * fps) - LEAD);
   /** Goes on to the next picture, if there is one. A frame can take its motion from it. */
   const capture = async () => {
     while (next < shots.length) {
@@ -242,34 +226,34 @@ async function render(job) {
   const started = performance.now();
   await capture();
   const drawing = performance.now();
-  for (let i = 0, done = 0, told = 0; i < holds.length; i++) {
+  for (let i = 0, told = 0; i < holds.length && done < to; i++) {
     const last = !await capture();
-    for (let n = 0; n < holds[i]; n++) {
+    for (let n = 0; n < holds[i]; n++, done++) {
+      if (done < from || done >= to) continue;
       post.draw(i, last); // again for each frame: the canvas does not keep its picture
-      await picture.add(done++ / fps, 1 / fps, { avc: { quantizer: budget.loss() } }); // waits while the encoder is full
+      await output.add(done - from);
     }
     const now = performance.now();
     if (now - told > 50 || last) {
       told = now;
-      job.progress({ done, total, fps: done / (now - drawing) * 1000 });
+      job.progress({ done: Math.max(0, Math.min(done, to) - from), total: to - from, fps: Math.max(0, done - from) / (now - drawing) * 1000 });
       await breathe();
     }
   }
-  picture.close();
-  if (sound) {
+  let sound = null;
+  if (to === total && job.sounds.some((t) => t.sounds.length)) { // the last part has heard everything
     const fileOf = ({ target, sound: at }) => job.sounds[target]?.sounds[at];
     let lost = 0;
-    await sound.add(await mixSounds(heard, {
+    sound = await mixSounds(heard, {
       start: shots[0].at, duration: total / fps, mode: job.soundMode,
       kindOf: (voice) => soundKind(job.song, job.sounds[voice.target]?.name, fileOf(voice)?.name),
-      load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file)),
+      load: (voice) => decode(job.soundFiles.get(fileOf(voice)?.file), job.output?.decoder),
       onLost: (voice) => { if (fileOf(voice)?.duration > 0) job.progress({ lostSounds: ++lost }); },
-    }));
-    sound.close();
+    });
   }
-  await output.finalize();
+  const { buffer } = await output.finish(sound);
   const seconds = (performance.now() - started) / 1000;
-  return { buffer: output.target.buffer, frames: total, rate: fps, seconds, fps: total / seconds, gpu: engine.webglRenderer };
+  return { buffer, frames: to - from, seconds, speed: (to - from) / seconds, gpu: engine.webglRenderer };
 }
 
 window.addEventListener("message", async ({ data, ports: [port], source }) => {

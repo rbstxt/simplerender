@@ -1,6 +1,6 @@
 # SimpleRender CLI
 
-Scratchのイントロを、URLを渡すだけで1080p60の動画にするコマンドです。モーションブラーと音声が付き、作品の中から本編のイントロを自動で探します。
+Scratchのイントロを、URLを渡すだけで1080pの動画にするコマンドです。モーションブラーと音声が付き、作品の中から本編のイントロを自動で探します。
 
 ```bash
 simplerender https://scratch.mit.edu/projects/1285592106/
@@ -14,7 +14,7 @@ macOS と Linux（Windows は WSL）で動きます。更新するときも同�
 curl -fsSL https://raw.githubusercontent.com/rbstxt/simplerender/main/install.sh | bash
 ```
 
-Node.js 20以上、FFmpeg、Python 3、zip、unzip が必要です。Mac に Homebrew があれば、足りないものは自動で入ります。描画用の Chromium も一緒に入ります。
+Node.js 20以上、FFmpeg、Python 3 が必要です。Mac に Homebrew があれば、足りないものは自動で入ります。描画用の Chromium も一緒に入ります。
 
 本体は `~/.local/share/simplerender`、コマンドは `~/.local/bin/simplerender`、取得した作品は `~/.cache/simplerender` に置かれます。アンインストールするときは、この3つを消してください。
 
@@ -33,7 +33,7 @@ simplerender 1285592106 --scout               # 本編の判定結果だけ表�
 | --- | --- | --- |
 | `-o, --out <path>` | 自動 | 出力先 |
 | `--720p` / `--1080p` / `--4k` | `--1080p` | 解像度 |
-| `--fps <n>` | `60` | フレームレート |
+| `--fps <auto\|n>` | `auto` | フレームレート。`auto` は作品に合わせる（最大60） |
 | `--no-blur` | ブラーあり | モーションブラーを切る |
 | `--blur-amount <0..1>` | `0.5` | ブラーの強さ |
 | `--fit <auto\|crop\|contain\|cover\|native>` | `auto` | 画角。`auto` は黒帯のある作品だけ上下を切って16:9にし、4:3の作品はその比率のまま。`crop` は必ず16:9に切る。`contain` は全体を残す |
@@ -50,7 +50,7 @@ simplerender 1285592106 --scout               # 本編の判定結果だけ表�
 
 ## 仕組みと制限
 
-作品を TurboWarp で実行し、時計を1フレームずつ進めて描画します。タイマー、「2000年からの日数」、現在の日時、「○秒待つ」はすべてこの時計に従い、乱数の種も固定です。そのため、PCが遅くても動画はカクつきません。
+[Web版](../../apps/web)と同じ[レンダラー](../renderer)を、画面に出ない Chromium の中で動かし、できたコマを FFmpeg で動画にします。作品は TurboWarp で実行し、時計を1フレームずつ進めて描画します。タイマー、「2000年からの日数」、現在の日時、「○秒待つ」はすべてこの時計に従い、乱数の種も固定です。そのため、PCが遅くても動画はカクつきません。
 
 - 本編は、作品を一度空回しして、音の再生のしかたから探します。サムネイルや Alpha よりイントロを優先します。外れたときは `--sound` か `--start` で指定してください。
 - キー操作が必要な作品や、特殊な分岐のある作品は自動では書き出せません。
@@ -63,7 +63,7 @@ simplerender 1285592106 --scout               # 本編の判定結果だけ表�
 | `--fastwarp`（`--fw`） | [FastWarp](https://github.com/rbstxt/fastwarp) |
 | `--ttw` | [TurboTurboWarp](https://github.com/TurboTurboWarp/1) |
 
-どちらも初めて使うときに固定版を取得します。`--ttw` の取得には Git も必要です。本編の判定には、どちらを選んでも TurboWarp を使います。乱数で絵柄が変わる作品では、エンジンによって違う絵になります。1フレームずれる作品もあります。
+どちらも初めて使うときに固定版を取得します。`--ttw` の取得には Git も必要です。乱数で絵柄が変わる作品では、エンジンによって違う絵になります。1フレームずれる作品もあります。
 
 ## Google Colab（任意）
 

@@ -245,7 +245,7 @@ function skipPen(player, config, time, forgetPen) {
 export async function load(config, time) {
   const [module, files] = await Promise.all([
     WebAssembly.compileStreaming(fetch(new URL("./dist/ttw.wasm", import.meta.url))),
-    fetch(config.projectUrl || "/__scratch/project.sb3").then(r => r.arrayBuffer()).then(b => unzip(new Uint8Array(b))),
+    fetch(config.projectUrl).then(r => r.arrayBuffer()).then(b => unzip(new Uint8Array(b))),
   ]);
   const project = JSON.parse(new TextDecoder().decode(files.get("project.json")));
   if (config.strict) {

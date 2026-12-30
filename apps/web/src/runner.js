@@ -1,26 +1,22 @@
 /** The job list and the loop that works through it, one render at a time. */
 import { fileName } from "./names.js";
-import { pickMainIntro } from "@simplerender/core/intro.js";
-import { hasBars } from "@simplerender/core/bars.js";
-import { askedRate, planShots } from "@simplerender/core/pace.js";
-import { outputLayout, readTwConfig } from "@simplerender/core/project.js";
-import { soundMode } from "@simplerender/core/sound.js";
+import { DEFAULTS as RENDER_DEFAULTS, ENGINES, nextEngine, renderProject } from "@simplerender/renderer/render.js";
 import { t } from "./i18n.js";
-import { UserError, describeProject, downloadProject, isShare, openProject, prepareProject } from "./project.js";
+import { UserError, describeProject, downloadProject, isShare, openProject } from "./project.js";
 
-/** In the order to try them: fastest first, most faithful last. */
-export const ENGINES = { ttw: "TurboTurboWarp", fastwarp: "FastWarp", turbowarp: "TurboWarp" };
-export const nextEngine = (engine) => Object.keys(ENGINES)[Object.keys(ENGINES).indexOf(engine) + 1];
+export { ENGINES, nextEngine };
 export const SIZES = { 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "4K" };
 /** Besides "auto", the project's own. */
 export const RATES = { 24: "24fps", 30: "30fps", 60: "60fps", 120: "120fps" };
 export const CROPS = ["auto", "crop", "contain", "native"];
 export const SOUNDS = ["auto", "effects", "song", "range", "all"];
+const said = (error) => error.say ?? (SAID[error.code] ? { key: SAID[error.code] } : error.message);
 const KEEP = 4; // projects whose files stay in memory
-const SILENT_MS = 45000; // longer than any engine lets one step take
+/** What the renderer reports, in locales/*.json. */
+const SAID = { silent: "error.silent" };
 const FINAL = { "no-webgpu": { key: "error.webgpu" }, "no-encoder": { key: "error.encoder" } };
 
-export const DEFAULTS = { engine: "ttw", height: 1080, fps: "auto", blur: 0.5, crop: "auto", zoom: 100, background: "original", sounds: "auto", svgUpscale: true, keepGrays: true, autoDownload: false };
+export const DEFAULTS = { ...RENDER_DEFAULTS, autoDownload: false };
 const saved = () => {
   try {
     const settings = JSON.parse(localStorage.getItem("settings"));
@@ -150,47 +146,6 @@ export function rerun(id, patch) {
   work();
 }
 
-/**
- * Runs one phase in a fresh sandboxed frame, and discards it with everything it allocated.
- * `rest`: a promise of what the frame gets when it is known, for a message with `ahead`.
- */
-function runFrame(message, onProgress, signal, rest) {
-  return new Promise((resolve, reject) => {
-    const frame = document.createElement("iframe");
-    frame.sandbox = "allow-scripts";
-    frame.title = t("job.frame");
-    frame.tabIndex = -1;
-    frame.src = "/frame.html";
-    const { port1, port2 } = new MessageChannel();
-    let watchdog, waiting = Boolean(rest);
-    rest?.then((value) => { waiting = false; port1.postMessage(value); alive(); });
-    const settle = (fn, value) => {
-      clearTimeout(watchdog);
-      window.removeEventListener("message", ready);
-      signal.removeEventListener("abort", abort);
-      port1.close();
-      frame.remove();
-      fn(value);
-    };
-    const alive = () => {
-      clearTimeout(watchdog);
-      if (!waiting) watchdog = setTimeout(() => settle(reject, new UserError("error.silent")), SILENT_MS);
-    };
-    const abort = () => settle(reject, signal.reason);
-    const ready = (e) => { if (e.source === frame.contentWindow) frame.contentWindow.postMessage(message, "*", [port2]); };
-    port1.onmessage = ({ data }) => {
-      alive();
-      if (data.type === "progress") onProgress(data);
-      else if (data.type === "done") settle(resolve, data.result);
-      else settle(reject, Object.assign(new Error(data.message), { code: data.code }));
-    };
-    window.addEventListener("message", ready);
-    signal.addEventListener("abort", abort);
-    alive();
-    host.append(frame);
-  });
-}
-
 async function runJob(id, signal) {
   update(id, { status: "loading", progress: 0 });
   let source;
@@ -201,77 +156,31 @@ async function runJob(id, signal) {
     throw error instanceof UserError ? error : new UserError("error.download");
   }
   signal.throwIfAborted();
-  const { settings } = find(id);
-  const auto = settings.fps === "auto", asked = auto && askedRate(readTwConfig(source.project));
-  const fps = auto ? asked || 60 : settings.fps, pace = auto && !asked;
-  const { sb3, sounds, readsPixels, readsColors, ...stage } = prepareProject(source, { background: settings.background, fps, ...find(id).source.options });
-  const config = { ...stage, runtimeOptions: stage.twconfig.runtimeOptions, fps, username: find(id).source.options?.username, strict: true, targetNames: sounds.map((t) => t.name) };
+  const { settings, source: { options } } = find(id);
 
   const attempt = async (engine) => {
-    const base = { engine, sb3, sounds, config, pace };
-    const layoutFor = (bars) => {
-      const layout = outputLayout(stage, { height: settings.height, width: settings.height * 16 / 9, fit: settings.crop, bars });
-      // The renderer cuts whatever does not fit, so drawing the stage larger zooms in without blurring it.
-      for (const side of ["renderWidth", "renderHeight"]) layout[side] = Math.round(layout[side] * settings.zoom / 100);
-      return layout;
-    };
-    const draw = (layout, frameSignal, rest) => runFrame({
-      ...base, config: { ...config, ...layout, penFrom: Infinity }, type: "render", ahead: true, blur: settings.blur, svgUpscale: settings.svgUpscale, keepGrays: settings.keepGrays, readsColors,
-      soundFiles: new Map(sounds.flatMap((t) => t.sounds.map((s) => [s.file, source.files.get(s.file)]))),
-    }, ({ done, total, fps: speed, seconds, software, lostSounds }) => {
-      if (lostSounds) update(id, { notice: [...missing, { key: "notice.lostSounds", values: { n: lostSounds } }] });
-      else if (software) update(id, { notice: { key: "notice.software" } });
-      else if (total) update(id, { progress: done / total, speed, before: 0 });
-      else if (seconds && seconds < find(id).plan.startSec) update(id, { before: seconds });
-    }, frameSignal, rest);
-
-    let layout = layoutFor(), ahead = null;
-    const scoutKey = `${engine}@${fps}${pace ? " with pace" : ""}`; // how a project plays can depend on both
-    if (find(id).scoutedWith !== scoutKey) {
-      update(id, { status: "scouting", progress: 0, activeEngine: engine });
-      // Loading takes long: the engine that draws loads meanwhile, and is told what to draw afterwards.
-      const { promise, resolve } = Promise.withResolvers(), stop = new AbortController();
-      const early = { start: resolve, stop: () => stop.abort(new Error("not needed")), result: draw(layout, AbortSignal.any([signal, stop.signal]), promise) };
-      early.result.catch(() => { early.failed = true; });
-      ahead = early;
-      try {
-        const scout = await runFrame({ ...base, type: "scout", config: { ...config, renderWidth: stage.stageWidth, renderHeight: stage.stageHeight, skipPen: !readsPixels } },
-          ({ seconds }) => { if (seconds) update(id, { progress: seconds }); }, signal);
-        const assets = new Map(sounds.flatMap((t) => t.sounds.map((s) => [`${t.name}\0${s.name}`,
-          { sprite: t.name, name: s.name, path: s.file, jsonDurationSec: s.duration }])));
-        scout.files = Object.fromEntries([...assets].map(([key, { path }]) => [key, path]));
-        const autoPlan = pickMainIntro(scout, { soundAssets: assets }, { fps });
-        const job = find(id);
-        update(id, { scout, autoPlan, scoutedWith: scoutKey, plan: job.planEdited ? job.plan : autoPlan });
-      } catch (error) {
-        ahead.stop();
-        throw error;
-      }
-    }
-    const { plan, scout } = find(id);
-    const wanted = layoutFor(hasBars(scout.looks, plan.startSec, plan.startSec + plan.durationSec));
-    if (ahead && (ahead.failed || Object.keys(wanted).some((key) => wanted[key] !== layout[key]))) {
-      ahead.stop();
-      ahead = null;
-    }
-    layout = wanted;
-    // What the pen draws before it is wiped for the last time before the video is never seen.
-    const firstMs = Math.round(plan.startSec * fps) * 1000 / fps;
-    // A project that does not draw on every step may wipe it a little earlier or later than when it was looked at.
-    const margin = scout.pace?.parts.some((p) => p.fps) ? 130 : 0;
-    const penFrom = readsPixels ? 0 : Math.max(0, (scout.penClears.findLast((ms) => ms <= firstMs - margin + 1e-6) ?? 0) - margin);
-    update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine });
-    const start = Math.round(plan.startSec * fps) / fps;
-    const rest = { penFrom, start, ...planShots(scout.pace, { start, duration: plan.durationSec, fps }),
-      soundMode: soundMode(settings.sounds, plan), song: { sprite: plan.sprite, sound: plan.sound, songs: plan.songs } };
-    update(id, { rate: rest.fps });
-    ahead?.start(rest);
-    const result = await (ahead ? ahead.result : draw(layout, signal, Promise.resolve(rest)));
-    const { buffer, ...stats } = result;
+    const { buffer, layout, plan, fps: rate, frames, seconds, speed, gpu } = await renderProject({
+      source, settings: { ...settings, ...options, engine }, signal,
+      frame: { host, title: t("job.frame") },
+      known: () => find(id),
+      on: {
+        scouting: () => update(id, { status: "scouting", progress: 0, activeEngine: engine }),
+        scoutSeconds: (at) => update(id, { progress: at }),
+        scouted({ scout, scoutedWith, autoPlan }) {
+          const job = find(id);
+          update(id, { scout, autoPlan, scoutedWith, plan: job.planEdited ? job.plan : autoPlan });
+        },
+        start({ fps }) { update(id, { status: "rendering", progress: 0, speed: 0, before: 0, activeEngine: engine, rate: fps }); },
+        before: (at) => { if (at < find(id).plan.startSec) update(id, { before: at }); },
+        progress: ({ done, total, fps }) => update(id, { progress: done / total, speed: fps, before: 0 }),
+        lost: (n) => update(id, { notice: [...missing, { key: "notice.lostSounds", values: { n } }] }),
+        software: () => update(id, { notice: { key: "notice.software" } }),
+      },
+    });
     const old = find(id).result;
     if (old) URL.revokeObjectURL(old.url);
     update(id, { status: "done", saved: false, result: {
-      ...stats, engine, settings, plan, size: buffer.byteLength, width: layout.outWidth, height: layout.outHeight,
+      frames, rate, seconds, fps: speed, gpu, engine, settings, plan, size: buffer.byteLength, width: layout.outWidth, height: layout.outHeight,
       url: URL.createObjectURL(new Blob([buffer], { type: "video/mp4" })),
     } });
     if (state.settings.autoDownload) save(id);
@@ -287,7 +196,7 @@ async function runJob(id, signal) {
       if (signal.aborted || FINAL[error.code] || !next) throw error;
       console.warn(`${engine} failed, using ${next}:`, error);
       failed.push(ENGINES[engine]);
-      update(id, { notice: [...missing, { key: "notice.switched", values: { failed: [...failed], engine: ENGINES[next] } }], noticeDetail: error.say ?? error.message });
+      update(id, { notice: [...missing, { key: "notice.switched", values: { failed: [...failed], engine: ENGINES[next] } }], noticeDetail: said(error) });
       engine = next;
     }
   }
@@ -318,7 +227,7 @@ async function work() {
       update(job.id, {
         status: "error",
         error: error.load ?? FINAL[error.code] ?? { key: "error.render" },
-        errorDetail: error.load || FINAL[error.code] ? null : error.say ?? error.message,
+        errorDetail: error.load || FINAL[error.code] ? null : said(error),
       });
     }
   }

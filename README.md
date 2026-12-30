@@ -23,7 +23,8 @@ simplerender https://scratch.mit.edu/projects/1285592106/
 | --- | --- | --- |
 | [`apps/web`](apps/web) | Web版（React、WebGPU、WebCodecs） | MIT |
 | [`packages/cli`](packages/cli) | `simplerender` コマンド（Chromium、FFmpeg） | MIT |
-| [`packages/core`](packages/core) | 両方で使う処理。本編とfpsの判定、画角の計算、作品の時計 | MIT |
+| [`packages/renderer`](packages/renderer) | レンダラー本体。作品の再生、描画、モーションブラー、音のミックス | MIT |
+| [`packages/core`](packages/core) | 判定と計算。本編、fps、黒帯、画角、作品の時計 | MIT |
 | [`packages/engines`](packages/engines) | FastWarp、TurboTurboWarpとの接続部分 | **GPL-3.0** |
 
 ## 開発
@@ -34,6 +35,8 @@ npm ci
 npm test         # すべてのテスト（FFmpeg、Python 3、zip、unzipが必要）
 npm run dev      # Web版の開発用サーバー
 ```
+
+レンダラーはWeb版とコマンドで同じものです。`packages/renderer` か `packages/core` を直すと、両方に反映されます。片方だけにあるのは、作品の取得、画面とオプション、動画の書き出し（Web版はWebCodecs、コマンドはFFmpeg）です。
 
 コマンドを試すときは、先に `npx playwright install chromium --no-shell` でブラウザを入れ、`packages/cli/bin/simplerender` を実行します。
 
@@ -46,7 +49,7 @@ Web版のUIは、[OpenCode](https://github.com/anomalyco/opencode)（MIT）の�
 [MIT](LICENSE) です。例外は次のとおりです。
 
 - [`packages/engines`](packages/engines) は [GPL-3.0](packages/engines/LICENSE) です。
-- [`packages/cli/src/zsmb`](packages/cli/src/zsmb)（モーションブラー）は [Zoidium](https://github.com/rbstxt/zoidium) の ZSMB で、[MIT](packages/cli/src/zsmb/LICENSE) です。
+- [`zsmb.js`](packages/renderer/src/frame/zsmb.js)（モーションブラー）は [Zoidium](https://github.com/rbstxt/zoidium) の ZSMB をもとにしていて、[MIT](packages/renderer/src/frame/zsmb.LICENSE) です。
 - [`apps/web/public/fonts`](apps/web/public/fonts) の [OpenMono](https://openmono.com/) は [SIL OFL 1.1](apps/web/public/fonts/OpenMono-OFL.txt) です。
 
 エンジン本体はこのリポジトリに含めていません。必要になったときに配布元から取得します。FastWarp と TurboTurboWarp は GPL-3.0、`@turbowarp/scaffolding` は MPL-2.0 です。Web版をビルドした出力にはエンジンが入るので、公開するときは同梱の LICENSE も一緒に配信してください。

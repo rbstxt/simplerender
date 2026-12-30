@@ -1,4 +1,4 @@
-/** TurboWarp with the same interface as engines/<name>/adapter.js. Mirrors src/harness.html. */
+/** TurboWarp with the same interface as engines/<name>/adapter.js. */
 import { sharpenTurboWarp } from "@simplerender/core/svg-detail.js";
 import { seedRandom } from "./random.js";
 
@@ -44,8 +44,10 @@ export async function load(config, time) {
     width: config.stageWidth, height: config.stageHeight, resizeMode: "preserve-ratio",
     editableLists: false, shouldConnectPeripherals: false, usePackagedRuntime: false,
   });
+  const place = document.body.appendChild(document.createElement("div"));
+  place.style.cssText = "position:absolute;left:-9999px";
   scaffolding.setup();
-  scaffolding.appendTo(document.getElementById("stage"));
+  scaffolding.appendTo(place);
   const { vm, renderer } = scaffolding;
   const { runtime } = vm;
   const settle = () => {

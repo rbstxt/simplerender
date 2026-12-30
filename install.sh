@@ -17,7 +17,7 @@ main() {
     exit 1
   fi
 
-  for tool in node ffmpeg python3 zip unzip; do
+  for tool in node ffmpeg python3; do
     command -v "$tool" >/dev/null || missing+=("$tool")
   done
   if [ ${#missing[@]} -gt 0 ]; then
