@@ -16,6 +16,11 @@ export default defineConfig({
       // Links to videos, see README.md. Without these lines the app has no such feature.
       DB: bindings.d1({ name: "simplerender" }),
       VIDEOS: bindings.r2({ name: "simplerender-videos" }),
+      // R2 has 10 GB for nothing, then takes $0.0185 for each GB a month: at most about $9 here.
+      SHARE_DAYS: bindings.text("365"),
+      SHARE_MAX_MB: bindings.text("1000"),
+      SHARE_PER_DAY: bindings.text("100"),
+      SHARE_TOTAL_GB: bindings.text("500"),
       DISCORD_CLIENT_ID: bindings.secret(),
       DISCORD_CLIENT_SECRET: bindings.secret(),
       SESSION_SECRET: bindings.secret(),

@@ -62,7 +62,7 @@ Discordでログインした、許可されたユーザーだけが動画をア�
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -X PUT -d '{"name":"名前"}' https://example.com/api/members/ID     # 追加
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -X DELETE https://example.com/api/members/ID                      # 削除
   ```
-- 標準では30日で消え、1本200MB、1人1日20本、全体で50GBまでです。`SHARE_` で始まる変数で変えられます。
+- 標準では30日で消え、1本200MB、1人1日20本、全体で50GBまでです。`SHARE_` で始まる変数で変えられ、Cloudflareでは [cloudflare.config.ts](cloudflare.config.ts) に書きます（365日、1000MB、100本、500GBにしてあり、R2の料金は最大で月9ドルほどです）。
 - リンク先のページは、アプリと同じプレイヤーです。再生回数は動画ごとに、同じ人（IPアドレスとブラウザの組）なら1日1回だけ数えます。IPアドレスは残さず、当日分のハッシュだけを持ちます。Discordの中での再生は、Discordが動画の写しを配るので数えられません。
 - Cloudflareに置くときの1本の上限は、分割して送るのでリクエストの上限（100MB）に縛られません。
 

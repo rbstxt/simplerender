@@ -4,7 +4,10 @@ import { Icon } from "./Icon.jsx";
 import { language, t } from "./i18n.js";
 import { linkOf, login, logout, refresh, unshare, useAccount, useCopied } from "./share.js";
 
-const dateOf = (seconds) => new Date(seconds * 1000).toLocaleDateString(language(), { month: "short", day: "numeric" });
+const dateOf = (seconds) => {
+  const date = new Date(seconds * 1000), year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString(language(), { year, month: "short", day: "numeric" });
+};
 
 function Video({ id, title, expires, plays }) {
   const [copied, copy] = useCopied();
