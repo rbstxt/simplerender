@@ -7,7 +7,7 @@ export async function openOutput({ canvas, width, height, fps, hasSound }) {
   // The bitrate is for encoders that know nothing else.
   const quality = new Quality({ quantizer: LOSS, bitrate: Math.round(most * 0.75), bitrateMode: "variable" });
   const budget = createBudget({ fps, most: most * 2 });
-  const video = { quality, width, height, hardwareAcceleration: "prefer-hardware" };
+  const video = { quality, width, height, frameRate: fps, hardwareAcceleration: "prefer-hardware" };
   if (!await canEncodeVideo("avc", video)) delete video.hardwareAcceleration;
   if (!await canEncodeVideo("avc", video)) {
     throw Object.assign(new Error(`H.264 ${width}x${height} is not supported`), { code: "no-encoder" });

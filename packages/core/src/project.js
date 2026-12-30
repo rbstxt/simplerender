@@ -73,14 +73,14 @@ export function outputLayout({ stageWidth, stageHeight }, { width, height, fit =
   const even = (n) => Math.max(multiple, Math.round(n / multiple) * multiple);
   // auto: only the 16:9 area where a taller stage has bars (`bars`, see bars.js), otherwise all of the stage.
   // A video of another shape was asked for as it is: nothing but bars is cut there, and the rest stays empty.
-  const auto = fit === "auto", reshaped = auto && Math.abs(width / height * 9 / 16 - 1) > 0.01;
+  const auto = fit === "auto", reshaped = Math.abs(width / height * 9 / 16 - 1) > 0.01;
   if (auto) fit = reshaped ? "contain" : bars === false ? "native" : "crop";
-  const outHeight = even(height);
+  const outHeight = even(fit === "native" && reshaped ? Math.min(height, width * stageHeight / stageWidth) : height);
   const outWidth = even(fit === "native" ? (stageWidth / stageHeight) * outHeight : width);
   // crop: fill the output by cutting top/bottom; never cut the sides.
   const isTaller = stageWidth * outHeight <= stageHeight * outWidth;
   const mode = fit === "cover" || (fit === "crop" && isTaller) ? "cover" : "contain";
-  const seenHeight = reshaped && bars !== false ? Math.min(stageHeight, stageWidth * 9 / 16) : stageHeight;
+  const seenHeight = auto && reshaped && bars !== false ? Math.min(stageHeight, stageWidth * 9 / 16) : stageHeight;
   const scale = Math[mode === "cover" ? "max" : "min"](outWidth / stageWidth, outHeight / seenHeight);
   return {
     outWidth,

@@ -22,7 +22,7 @@ function Typed({ text, fields, between, after, onType, ...props }) {
   const finish = (keep, byKey) => {
     if (keep) {
       const numbers = [...place.current.querySelectorAll("input")].map((input, i) => {
-        const { value, min, max, whole } = fields[i], n = Number(input.value.normalize("NFKC").trim().replace(",", ".")) || value;
+        const { value, min = 1, max = Infinity, whole } = fields[i], n = Number(input.value.normalize("NFKC").trim().replace(",", ".")) || value;
         return Math.min(max, Math.max(min, whole ? Math.round(n) : Math.round(n * 1000) / 1000));
       });
       if (numbers.some((n, i) => n !== fields[i].value)) onType(...numbers);
@@ -78,7 +78,7 @@ export function Settings({ value, rate, onChange }) {
   return (
     <>
       <Typed name="option.quality" hotkey="quality" value={value.width ? size : value.height} text={size} onChange={(h) => onChange({ height: Number(h), width: null })} options={Object.entries(run.SIZES)}
-        fields={[{ label: t("option.width"), value: width, ...run.SIDE, whole: true }, { label: t("option.height"), value: value.height, ...run.SIDE, whole: true }]} between="×"
+        fields={[{ label: t("option.width"), value: width, whole: true }, { label: t("option.height"), value: value.height, whole: true }]} between="×"
         onType={(w, h) => onChange(run.sized(w, h))} />
       <Typed name="option.fps" hotkey="fps" value={value.fps} text={`${value.fps}fps`} fields={[{ label: t("option.fps"), value: Number(value.fps) || Math.round(rate) || 60, ...run.RATE }]} after="fps"
         onType={(fps) => onChange({ fps })} onChange={(fps) => onChange({ fps: Number(fps) || fps })}

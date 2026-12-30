@@ -58,5 +58,6 @@ test("only a stage with bars, or one nobody looked at, is cut to 16:9", () => {
   assert.deepEqual(size(old, { width: 1080, height: 1350, multiple: 2, bars: true }), [1080, 1350, 1080, 810]);
   assert.deepEqual(size(old, { width: 2560, bars: true }), [2560, 1080, 1920, 1440]);
   assert.deepEqual(size(old, { width: 2560, bars: false }), [2560, 1080, 1440, 1080]);
+  assert.deepEqual(size(old, { width: 2304, height: 4096, fit: "native" }), [2304, 1728, 2304, 1728]);
   assert.deepEqual(size(wide, { width: 1080, height: 1920, fit: "cover" }), [1080, 1920, 3413, 1920]);
 });
